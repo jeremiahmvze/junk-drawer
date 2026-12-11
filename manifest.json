@@ -48,10 +48,21 @@
     {
       "id": "kilohearts-wrappers",
       "name": "Kilohearts Wrappers",
-      "version": "",
+      "version": "1.0.0",
       "requires": [],
       "blurb": "Max for Live devices that host Kilohearts snapins. Needs the free Kilohearts plugins.",
-      "assets": {}
+      "assets": {
+        "win": {
+          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/kilohearts-wrappers-v1.0.0/kilohearts-wrappers-1.0.0-win.zip",
+          "sha256": "7d77206abd139dd848507e182ac52bf3ab2c4f67cbb5c3ab820f3dd586eae932",
+          "size": 595715
+        },
+        "mac": {
+          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/kilohearts-wrappers-v1.0.0/kilohearts-wrappers-1.0.0-mac.zip",
+          "sha256": "39c8f1a385b8c3af2f040c4de6d48e2f25d6379ab5c372fccacc9138670ad7d0",
+          "size": 590001
+        }
+      }
     }
   ]
 }
