@@ -1,14 +1,57 @@
 {
-  "installer": {"id": "junk-drawer", "name": "Junk Drawer", "version": "", "assets": {}},
+  "installer": {
+    "id": "junk-drawer",
+    "name": "Junk Drawer",
+    "version": "",
+    "assets": {}
+  },
   "products": [
-    {"id": "mvze-plugin-helper", "name": "MVZE Plugin Helper", "version": "", "requires": [],
-     "blurb": "The Ableton Live control surface the plugins talk to. In Live, pick MVZE Plugin Helper under Control Surface.",
-     "assets": {}},
-    {"id": "locksmith", "name": "Locksmith", "version": "", "requires": ["mvze-plugin-helper"],
-     "blurb": "Key and chord finder for your clips.", "assets": {}},
-    {"id": "vocalseek", "name": "VocalSeek", "version": "", "requires": ["mvze-plugin-helper"],
-     "blurb": "Finds vocal phrases to sample and drops them on your track.", "assets": {}},
-    {"id": "kilohearts-wrappers", "name": "Kilohearts Wrappers", "version": "", "requires": [],
-     "blurb": "Max for Live devices that host Kilohearts snapins. Needs the free Kilohearts plugins.", "assets": {}}
+    {
+      "id": "mvze-plugin-helper",
+      "name": "MVZE Plugin Helper",
+      "version": "1.0.0",
+      "requires": [],
+      "blurb": "The Ableton Live control surface the plugins talk to. In Live, pick MVZE Plugin Helper under Control Surface.",
+      "assets": {
+        "win": {
+          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/mvze-plugin-helper-v1.0.0/mvze-plugin-helper-1.0.0-win.zip",
+          "sha256": "3ff3fa96b11b521f5e0bf2f8f47a7deec6407f07d1f0c6aee7606c6ce08197d6",
+          "size": 3754
+        },
+        "mac": {
+          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/mvze-plugin-helper-v1.0.0/mvze-plugin-helper-1.0.0-mac.zip",
+          "sha256": "bb4b6cc1edf380237642b7eeaa8ab4f15e1300249e20e912a0029a6f8f55b166",
+          "size": 3733
+        }
+      }
+    },
+    {
+      "id": "locksmith",
+      "name": "Locksmith",
+      "version": "",
+      "requires": [
+        "mvze-plugin-helper"
+      ],
+      "blurb": "Key and chord finder for your clips.",
+      "assets": {}
+    },
+    {
+      "id": "vocalseek",
+      "name": "VocalSeek",
+      "version": "",
+      "requires": [
+        "mvze-plugin-helper"
+      ],
+      "blurb": "Finds vocal phrases to sample and drops them on your track.",
+      "assets": {}
+    },
+    {
+      "id": "kilohearts-wrappers",
+      "name": "Kilohearts Wrappers",
+      "version": "",
+      "requires": [],
+      "blurb": "Max for Live devices that host Kilohearts snapins. Needs the free Kilohearts plugins.",
+      "assets": {}
+    }
   ]
 }
