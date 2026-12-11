@@ -39,12 +39,23 @@
     {
       "id": "locksmith",
       "name": "Locksmith : Keyfinder",
-      "version": "",
+      "version": "1.0.0",
       "requires": [
         "mvze-plugin-helper"
       ],
-      "blurb": "Key and chord finder for your clips.",
-      "assets": {}
+      "blurb": "Key and chord finder for your clips. On Windows, chord previews need a MIDI port named Locksmith (loopMIDI or a Windows MIDI loopback).",
+      "assets": {
+        "win": {
+          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/locksmith-v1.0.0/locksmith-1.0.0-win.zip",
+          "sha256": "f5b02bf43d2384c08caad40c2d5550990fb485a0788f7b82556fa2a1e7061665",
+          "size": 3007308
+        },
+        "mac": {
+          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/locksmith-v1.0.0/locksmith-1.0.0-mac.zip",
+          "sha256": "f781cd0c2831d03346c20ed3a77b3a35b2f416529f2761ffff217855c0bd13b9",
+          "size": 4824716
+        }
+      }
     },
     {
       "id": "vocalseek",
