@@ -1,0 +1,87 @@
+name: build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Version
+        run: echo "VER=$(head -n1 VERSION | tr -d '\r\n ')" >> "$GITHUB_ENV"
+
+      - name: Configure
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then ARCH='-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'; fi
+          cmake -B build -DCMAKE_BUILD_TYPE=Release ${ARCH:-}
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      # ---- Windows ----
+      - name: Build installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' }
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DAppVersion=$env:VER" "/O$PWD\dist" installer\win.iss
+          if ($LASTEXITCODE -ne 0) { throw "iscc failed" }
+
+      - name: Install and e2e test
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process "dist\junk-drawer-$env:VER-win.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exit code $($p.ExitCode)" }
+          $exe = 'C:\Program Files\Junk Drawer\Junk Drawer.exe'
+          if (-not (Test-Path $exe)) { throw "missing $exe" }
+          python tools/e2e.py $exe
+          if ($LASTEXITCODE -ne 0) { throw "e2e failed" }
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: junk-drawer-${{ env.VER }}-win.exe
+          path: dist/junk-drawer-${{ env.VER }}-win.exe
+
+      # ---- macOS ----
+      - name: e2e test
+        if: runner.os == 'macOS'
+        run: python3 tools/e2e.py "build/JunkDrawer_artefacts/Release/Junk Drawer.app/Contents/MacOS/Junk Drawer"
+
+      - name: Package
+        if: runner.os == 'macOS'
+        run: |
+          mkdir dist stage
+          cd build/JunkDrawer_artefacts/Release
+          ditto -c -k --keepParent "Junk Drawer.app" "$GITHUB_WORKSPACE/dist/junk-drawer-$VER-mac.zip"
+          cd "$GITHUB_WORKSPACE"
+          cp -R "build/JunkDrawer_artefacts/Release/Junk Drawer.app" stage/
+          ln -s /Applications stage/Applications
+          hdiutil create -volname "Junk Drawer" -srcfolder stage -ov -format UDZO "dist/junk-drawer-$VER-mac.dmg"
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with:
+          name: junk-drawer-${{ env.VER }}-mac.zip
+          path: dist/junk-drawer-${{ env.VER }}-mac.zip
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with:
+          name: junk-drawer-${{ env.VER }}-mac.dmg
+          path: dist/junk-drawer-${{ env.VER }}-mac.dmg

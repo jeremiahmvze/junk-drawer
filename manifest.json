@@ -1,0 +1,14 @@
+{
+  "installer": {"id": "junk-drawer", "name": "Junk Drawer", "version": "", "assets": {}},
+  "products": [
+    {"id": "mvze-plugin-helper", "name": "MVZE Plugin Helper", "version": "", "requires": [],
+     "blurb": "The Ableton Live control surface the plugins talk to. In Live, pick MVZE Plugin Helper under Control Surface.",
+     "assets": {}},
+    {"id": "locksmith", "name": "Locksmith", "version": "", "requires": ["mvze-plugin-helper"],
+     "blurb": "Key and chord finder for your clips.", "assets": {}},
+    {"id": "vocalseek", "name": "VocalSeek", "version": "", "requires": ["mvze-plugin-helper"],
+     "blurb": "Finds vocal phrases to sample and drops them on your track.", "assets": {}},
+    {"id": "kilohearts-wrappers", "name": "Kilohearts Wrappers", "version": "", "requires": [],
+     "blurb": "Max for Live devices that host Kilohearts snapins. Needs the free Kilohearts plugins.", "assets": {}}
+  ]
+}
