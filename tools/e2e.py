@@ -48,7 +48,7 @@ def main():
     if WIN:
         common = tmp / "common"
         appdata, local = home / "AppData" / "Roaming", home / "AppData" / "Local"
-        env.update(USERPROFILE=str(home), APPDATA=str(appdata), LOCALAPPDATA=str(local), CommonProgramFiles=str(common))
+        env.update(USERPROFILE=str(home), APPDATA=str(appdata), LOCALAPPDATA=str(local), COMMONPROGRAMFILES=str(common))
         vst3 = common / "VST3"
         userlib = home / "Documents" / "Ableton" / "User Library"
         appdir = local / "Junk Drawer" / "fixture"
