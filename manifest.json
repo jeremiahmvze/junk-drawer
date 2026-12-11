@@ -60,12 +60,23 @@
     {
       "id": "vocalseek",
       "name": "VocalSeek",
-      "version": "",
+      "version": "1.0.0",
       "requires": [
         "mvze-plugin-helper"
       ],
-      "blurb": "Finds vocal phrases to sample and drops them on your track.",
-      "assets": {}
+      "blurb": "Finds vocal phrases to sample and drops them on your track (needs MVZE Plugin Helper). Large download: about 470 MB on Windows, 400 MB on Mac. Mac search engine needs Apple Silicon.",
+      "assets": {
+        "win": {
+          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/vocalseek-v1.0.0/vocalseek-1.0.0-win.zip",
+          "sha256": "dd3143f64dc688e9c47565b858f20f72ad668aa45b2c308b03cf1262ecea341e",
+          "size": 497908275
+        },
+        "mac": {
+          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/vocalseek-v1.0.0/vocalseek-1.0.0-mac.zip",
+          "sha256": "973e251731f0469f3cb36011e1b261b698061f16ea1963648cf25b33f12e13c3",
+          "size": 415700021
+        }
+      }
     },
     {
       "id": "kilohearts-wrappers",
