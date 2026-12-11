@@ -11,6 +11,16 @@ The builds are unsigned, so your OS will warn you once:
 - **Windows:** SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**.
 - **Mac:** Open the app once (it gets blocked), then System Settings, Privacy & Security, **Open Anyway**.
 
+## After installing: enable MVZE Plugin Helper in Live
+
+MVZE Plugin Helper is an Ableton Live Remote Script. Installing it isn't enough; enable it once per Live install:
+
+1. Restart Live.
+2. Open Settings -> Link, Tempo & MIDI.
+3. Under Control Surface, pick **MVZE Plugin Helper**, with Input and Output set to **None**.
+
+The app also shows these steps after installing it, from the **Live setup** button on its row, and from **Help** in the footer.
+
 ## Where things install
 
 Each plugin zip has top-level folders that decide where its files go.

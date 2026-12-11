@@ -11,6 +11,16 @@ const Colour bg { 0xff17181b }, card { 0xff222428 }, cardHover { 0xff2a2c31 }, l
              text { 0xffeceef1 }, dim { 0xff8d929b }, accent { 0xfff5a524 }, ok { 0xff5ccf7a }, bad { 0xffff6b6b };
 }
 
+static const String liveSetupTitle ("Finish in Live");
+static const String liveSetupBody (CharPointer_UTF8 ("MVZE Plugin Helper is installed. One more step in Ableton Live (needed once per Live install):\n\n"
+    "1. Restart Live.\n2. Open Settings \xe2\x86\x92 Link, Tempo & MIDI.\n"
+    "3. Under Control Surface, pick MVZE Plugin Helper, with Input and Output set to None."));
+
+static void showLiveSetup()
+{
+    AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, liveSetupTitle, liveSetupBody);
+}
+
 // Installs id plus anything it requires. Dependencies already up to date are skipped.
 static Result installWithDeps (const jd::Manifest& m, const String& id, const jd::Settings& s, const jd::Progress& progress)
 {
@@ -79,16 +89,20 @@ struct ProductRow final : Component
     jd::Product product;
     String installedVersion;     // empty = not installed
     double progress = -1.0;      // >= 0 while working on this row
-    TextButton action, remove { "Remove" };
+    TextButton action, remove { "Remove" }, liveSetup { "Live setup" };
 
     ProductRow()
     {
         addAndMakeVisible (action);
         addChildComponent (remove);
         styleQuiet (remove);
+        addChildComponent (liveSetup);
+        styleQuiet (liveSetup);
+        liveSetup.onClick = [] { showLiveSetup(); };
         setRepaintsOnMouseActivity (true);
     }
 
+    bool hasLiveSetup() const { return product.id == "mvze-plugin-helper" && isInstalled(); }
     bool isInstalled() const { return installedVersion.isNotEmpty(); }
     bool available() const   { return product.version.isNotEmpty() && product.asset.url.isNotEmpty(); }
     bool outdated() const    { return isInstalled() && available() && jd::compareVersions (installedVersion, product.version) < 0; }
@@ -105,6 +119,8 @@ struct ProductRow final : Component
         action.setColour (TextButton::textColourOffId, upToDate ? palette::ok : Colours::black);
         remove.setVisible (isInstalled());
         remove.setEnabled (! busy);
+        liveSetup.setVisible (hasLiveSetup());
+        resized();
         repaint();
     }
 
@@ -122,7 +138,7 @@ struct ProductRow final : Component
         g.setFont (FontOptions (20.0f, Font::bold));
         g.drawText (product.name.substring (0, 1), badge, Justification::centred);
 
-        auto text = getLocalBounds().withTrimmedLeft (72).withTrimmedRight (210).reduced (0, 12);
+        auto text = getLocalBounds().withTrimmedLeft (72).withTrimmedRight (hasLiveSetup() ? 298 : 210).reduced (0, 12);
         g.setColour (palette::text);
         g.setFont (FontOptions (16.0f, Font::bold));
         g.drawText (product.name, text.removeFromTop (20), Justification::centredLeft);
@@ -156,6 +172,7 @@ struct ProductRow final : Component
         action.setBounds (buttons.removeFromRight (110));
         buttons.removeFromRight (8);
         remove.setBounds (buttons);
+        liveSetup.setBounds (remove.getBounds().translated (-88, 0).withWidth (80));
     }
 };
 
@@ -173,13 +190,14 @@ struct MainComponent final : Component
         addChildComponent (selfUpdate);
         selfUpdate.onClick = [this] { runSelfUpdate(); };
 
-        for (auto* b : { &changeLibrary, &refresh })
+        for (auto* b : { &changeLibrary, &refresh, &help })
         {
             addAndMakeVisible (*b);
             styleQuiet (*b);
         }
         changeLibrary.onClick = [this] { chooseLibrary(); };
         refresh.onClick = [this] { fetch(); };
+        help.onClick = [] { showLiveSetup(); };
         refresh.setTooltip ("Check for updates");
 
         setSize (680, 600);
@@ -231,6 +249,8 @@ struct MainComponent final : Component
         auto libButtons = footer.removeFromTop (44).removeFromRight (190).withTrimmedTop (14);
         refresh.setBounds (libButtons.removeFromRight (34));
         libButtons.removeFromRight (8);
+        help.setBounds (libButtons.removeFromLeft (52));
+        libButtons.removeFromLeft (8);
         changeLibrary.setBounds (libButtons);
 
         viewport.setBounds (r.withTrimmedBottom (12));
@@ -249,7 +269,7 @@ private:
     Component list;
     Viewport viewport;
     OwnedArray<ProductRow> rows;
-    TextButton selfUpdate, changeLibrary { "Change..." }, refresh { CharPointer_UTF8 ("\xe2\x86\xbb") };
+    TextButton selfUpdate, changeLibrary { "Change..." }, help { "Help" }, refresh { CharPointer_UTF8 ("\xe2\x86\xbb") };
     std::unique_ptr<FileChooser> chooser;
     TooltipWindow tooltips { this };
     ThreadPool pool { ThreadPoolOptions{}.withNumberOfThreads (1) };   // one job at a time; last member so it's torn down first
@@ -378,7 +398,14 @@ private:
         const auto verb = row->outdated() ? "Updated " : "Installed ";
         run ((row->outdated() ? "Updating " : "Installing ") + name, row,
              [m = manifest, s = settings, id] (const jd::Progress& p) { return installWithDeps (m, id, s, p); },
-             [this, name, verb] (Result r) { if (r.wasOk()) setStatus (verb + name + "."); });
+             [this, id, name, verb] (Result r)
+             {
+                 if (r.failed())
+                     return;
+                 setStatus (verb + name + ".");
+                 if (jd::installOrder (manifest, id).contains ("mvze-plugin-helper"))
+                     showLiveSetup();
+             });
     }
 
     void removeRow (ProductRow* row)

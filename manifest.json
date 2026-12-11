@@ -27,7 +27,7 @@
     },
     {
       "id": "locksmith",
-      "name": "Locksmith",
+      "name": "Locksmith : Keyfinder",
       "version": "",
       "requires": [
         "mvze-plugin-helper"
