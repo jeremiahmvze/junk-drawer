@@ -46,10 +46,10 @@ def main():
     home.mkdir()
     env = dict(os.environ)
     if WIN:
-        common = tmp / "common"
         appdata, local = home / "AppData" / "Roaming", home / "AppData" / "Local"
-        env.update(USERPROFILE=str(home), APPDATA=str(appdata), LOCALAPPDATA=str(local), COMMONPROGRAMFILES=str(common))
-        vst3 = common / "VST3"
+        env.update(USERPROFILE=str(home), APPDATA=str(appdata), LOCALAPPDATA=str(local))
+        # Windows resets CommonProgramFiles for every new process, so VST3 uses the real folder (CI runners are disposable)
+        vst3 = Path(os.environ.get("CommonProgramW6432") or os.environ["COMMONPROGRAMFILES"]) / "VST3"
         userlib = home / "Documents" / "Ableton" / "User Library"
         appdir = local / "Junk Drawer" / "fixture"
         installed_json = appdata / "Junk Drawer" / "installed.json"
@@ -91,7 +91,7 @@ def main():
         write_manifest(manifest, "1.0.0", asset(tmp / "fixture-1.0.0.zip"), dep)
         check(run("--install", "fixture") == 0, "install v1 exits 0")
         for f in v1_files + [dep_file]:
-            check(f.is_file(), f"v1 file exists: {f.relative_to(tmp)}")
+            check(f.is_file(), f"v1 file exists: {f}")
         if not WIN:
             check(os.access(appdir / "bin/tool", os.X_OK), "tool is executable")
         check(version("fixture") == "1.0.0" and version("fixture-dep") == "1.0.0", "installed.json has fixture 1.0.0 and fixture-dep")
