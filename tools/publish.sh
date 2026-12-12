@@ -46,7 +46,6 @@ mkdir "$TMP/out"
 find "$DL" -type f -exec mv {} "$TMP/out/" \;
 OUT="$TMP/out"
 ls "$OUT"
-ls "$OUT"/"$ID-$VER"-win.* >/dev/null 2>&1 || die "missing $ID-$VER-win.* in run $RUN"
 ls "$OUT"/"$ID-$VER"-mac.* >/dev/null 2>&1 || die "missing $ID-$VER-mac.* in run $RUN"
 
 # leak scan
@@ -67,7 +66,7 @@ echo "leak scan clean"
 # manifest asset entries
 WIN=$(ls "$OUT"/"$ID-$VER"-win.zip "$OUT"/"$ID-$VER"-win.exe 2>/dev/null | head -n1 || true)
 MAC="$OUT/$ID-$VER-mac.zip"
-[ -n "$WIN" ] && [ -f "$MAC" ] || die "need $ID-$VER-win.(zip|exe) and $ID-$VER-mac.zip"
+[ -f "$MAC" ] || die "need $ID-$VER-mac.zip"
 asset() { # file -> json
   jq -n --arg u "https://github.com/$HUB/releases/download/$TAG/$(basename "$1")" \
         --arg s "$(shasum -a 256 "$1" | cut -d' ' -f1)" --argjson z "$(stat -f%z "$1")" '{url:$u,sha256:$s,size:$z}'
@@ -78,8 +77,14 @@ if [ "$ID" = junk-drawer ]; then SEL='.installer'; else
     || die "no product '$ID' in manifest.json; add an entry with name/blurb/requires first"
   SEL=".products[] | select(.id==\"$ID\")"
 fi
-NEW=$(jq --arg v "$VER" --argjson w "$(asset "$WIN")" --argjson m "$(asset "$MAC")" \
-  "($SEL) |= (.version=\$v | .assets={win:\$w,mac:\$m})" "$M")
+# Windows is optional only for Mac-only products (no win asset in the manifest yet, e.g. send-to-uvr)
+if [ -z "$WIN" ]; then
+  jq -e "($SEL) | .assets.win // empty" "$M" >/dev/null && die "need $ID-$VER-win.(zip|exe): $ID ships for Windows"
+  ASSETS=$(jq -n --argjson m "$(asset "$MAC")" '{mac:$m}')
+else
+  ASSETS=$(jq -n --argjson w "$(asset "$WIN")" --argjson m "$(asset "$MAC")" '{win:$w,mac:$m}')
+fi
+NEW=$(jq --arg v "$VER" --argjson a "$ASSETS" "($SEL) |= (.version=\$v | .assets=\$a)" "$M")
 
 if [ $DRY -eq 1 ]; then echo "dry run: would release $TAG and write manifest:"; diff <(cat "$M") <(echo "$NEW") || true; exit 0; fi
 
