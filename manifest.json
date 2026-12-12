@@ -20,19 +20,19 @@
     {
       "id": "mvze-plugin-helper",
       "name": "MVZE Plugin Helper",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "requires": [],
       "blurb": "The Ableton Live control surface the plugins talk to. In Live, pick MVZE Plugin Helper under Control Surface.",
       "assets": {
         "win": {
-          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/mvze-plugin-helper-v1.0.0/mvze-plugin-helper-1.0.0-win.zip",
-          "sha256": "3ff3fa96b11b521f5e0bf2f8f47a7deec6407f07d1f0c6aee7606c6ce08197d6",
-          "size": 3754
+          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/mvze-plugin-helper-v1.1.0/mvze-plugin-helper-1.1.0-win.zip",
+          "sha256": "53d4dccb4c12662eb0f717e2aefac1146b29116e3c141477e95723571cf0300a",
+          "size": 6264
         },
         "mac": {
-          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/mvze-plugin-helper-v1.0.0/mvze-plugin-helper-1.0.0-mac.zip",
-          "sha256": "bb4b6cc1edf380237642b7eeaa8ab4f15e1300249e20e912a0029a6f8f55b166",
-          "size": 3733
+          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/mvze-plugin-helper-v1.1.0/mvze-plugin-helper-1.1.0-mac.zip",
+          "sha256": "bfdb43a6d952f9bca534107c42cf75b7b06b0a7fe7f814941775c3e1c61684c7",
+          "size": 6233
         }
       }
     },
@@ -96,6 +96,16 @@
           "size": 590001
         }
       }
+    },
+    {
+      "id": "send-to-uvr",
+      "name": "Send to UVR",
+      "version": "0.0.0",
+      "requires": [
+        "mvze-plugin-helper"
+      ],
+      "blurb": "Splits the selected Live clip into stems with UVR's models, presets and ensembles, and puts them on new tracks lined up under it. Mac only. Needs UVR Remix 2 (github.com/jeremiahmvze/uvr-remix) and MVZE Plugin Helper.",
+      "assets": {}
     }
   ]
 }
