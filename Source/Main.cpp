@@ -1,6 +1,7 @@
 // Junk Drawer: window, product list, CLI. All file/network work is in Core.cpp.
 #include "Core.h"
 #include "JDLicense.h"
+#include "JDAppearance.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <iostream>
 
@@ -178,6 +179,119 @@ struct ProductRow final : Component
 };
 
 //==============================================================================
+// Appearances: one look for every tool (the sweep), and per tool "follow" or its own look. Saved straight to
+// appearance.json, which open plugin windows watch, so they switch while you pick.
+struct AppearancePanel final : Component
+{
+    explicit AppearancePanel (const Array<jd::Product>& products)
+    {
+        addAndMakeVisible (global);
+        fillLooks (global, 1);
+        global.setSelectedId (lookIndex (jdappearance::global()) + 1, dontSendNotification);
+        global.onChange = [this]
+        {
+            jdappearance::setGlobal (jdappearance::all[global.getSelectedId() - 1].id);
+            for (auto* r : rows) r->refresh();
+        };
+        for (auto& p : products)
+        {
+            if (p.id == "junk-drawer") continue;
+            auto* r = rows.add (new Row (p));
+            addAndMakeVisible (r->box);
+        }
+        setSize (460, 120 + rows.size() * rowH);
+    }
+
+    void paint (Graphics& g) override
+    {
+        g.fillAll (palette::bg);
+        auto r = getLocalBounds().reduced (24, 20);
+        g.setColour (palette::text);
+        g.setFont (FontOptions (13.0f, Font::bold));
+        g.drawText ("All tools", r.removeFromTop (30), Justification::centredLeft);
+        r.removeFromTop (14);
+        g.setColour (palette::dim);
+        g.setFont (FontOptions (11.5f, Font::bold));
+        g.drawText ("EACH TOOL", r.removeFromTop (24), Justification::bottomLeft);
+        for (auto* row : rows)
+        {
+            auto line = r.removeFromTop (rowH);
+            g.setColour (row->adopted ? palette::text : palette::dim);
+            g.setFont (FontOptions (13.0f));
+            g.drawText (row->product.name + (row->adopted ? "" : "  (later)"), line.removeFromLeft (labelW).withTrimmedRight (8), Justification::centredLeft, true);
+        }
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (24, 20);
+        global.setBounds (r.removeFromTop (30).withTrimmedLeft (labelW));
+        r.removeFromTop (38);
+        for (auto* row : rows)
+            row->box.setBounds (r.removeFromTop (rowH).withTrimmedLeft (labelW).reduced (0, 4));
+    }
+
+private:
+    static constexpr int rowH = 36, labelW = 170;
+
+    static int lookIndex (const String& id)
+    {
+        for (int i = 0; i < (int) std::size (jdappearance::all); ++i)
+            if (id == jdappearance::all[i].id) return i;
+        return 0;
+    }
+    static void fillLooks (ComboBox& b, int firstId)
+    {
+        for (int i = 0; i < (int) std::size (jdappearance::all); ++i)
+            b.addItem (jdappearance::all[i].name, firstId + i);
+    }
+
+    // Item 1 = follow all tools, 2.. = each look.
+    struct Row
+    {
+        jd::Product product;
+        bool adopted;
+        ComboBox box;
+
+        explicit Row (const jd::Product& p) : product (p), adopted (jdappearance::isAdopted (p.id))
+        {
+            box.setEnabled (adopted);
+            if (! adopted) box.setTooltip (product.name + " doesn't switch looks yet. Your choice will apply when it does.");
+            box.onChange = [this]
+            {
+                const auto id = box.getSelectedId();
+                jdappearance::setProduct (product.id, id <= 1 ? String (jdappearance::follow) : String (jdappearance::all[id - 2].id));
+            };
+            refresh();
+        }
+
+        void refresh()
+        {
+            box.clear (dontSendNotification);
+            box.addItem ("Follow all tools (" + jdappearance::nameOf (jdappearance::global()) + ")", 1);
+            fillLooks (box, 2);
+            const auto choice = jdappearance::productChoice (product.id);
+            box.setSelectedId (choice == jdappearance::follow ? 1 : lookIndex (choice) + 2, dontSendNotification);
+        }
+    };
+
+    ComboBox global;
+    OwnedArray<Row> rows;
+};
+
+static void showAppearances (Component* parent, const Array<jd::Product>& products)
+{
+    DialogWindow::LaunchOptions o;
+    o.content.setOwned (new AppearancePanel (products));
+    o.dialogTitle = "Appearance";
+    o.dialogBackgroundColour = palette::bg;
+    o.componentToCentreAround = parent;
+    o.useNativeTitleBar = true;
+    o.resizable = false;
+    o.launchAsync();
+}
+
+//==============================================================================
 struct MainComponent final : Component, private Timer
 {
     explicit MainComponent (String manifestSource) : source (std::move (manifestSource))
@@ -191,7 +305,7 @@ struct MainComponent final : Component, private Timer
         addChildComponent (selfUpdate);
         selfUpdate.onClick = [this] { runSelfUpdate(); };
 
-        for (auto* b : { &changeLibrary, &refresh, &help })
+        for (auto* b : { &changeLibrary, &refresh, &help, &looks })
         {
             addAndMakeVisible (*b);
             styleQuiet (*b);
@@ -199,6 +313,8 @@ struct MainComponent final : Component, private Timer
         changeLibrary.onClick = [this] { chooseLibrary(); };
         refresh.onClick = [this] { fetch(); };
         help.onClick = [] { showLiveSetup(); };
+        looks.onClick = [this] { showAppearances (this, manifest.products); };
+        looks.setTooltip ("Pick the look of every tool, or of each one");
         refresh.setTooltip ("Check for updates");
 
         addChildComponent (keyField);
@@ -241,7 +357,7 @@ struct MainComponent final : Component, private Timer
         g.setColour (palette::line);
         g.fillRect (getLocalBounds().removeFromBottom (footerHeight).removeFromTop (1));
 
-        auto lib = footer.removeFromTop (44).withTrimmedRight (200);
+        auto lib = footer.removeFromTop (44).withTrimmedRight (300);
         g.setColour (palette::dim);
         g.setFont (FontOptions (11.5f, Font::bold));
         g.drawText ("ABLETON USER LIBRARY", lib.removeFromTop (26).withTrimmedTop (10), Justification::bottomLeft);
@@ -273,9 +389,11 @@ struct MainComponent final : Component, private Timer
         }
 
         auto footer = r.removeFromBottom (footerHeight);
-        auto libButtons = footer.removeFromTop (44).removeFromRight (190).withTrimmedTop (14);
+        auto libButtons = footer.removeFromTop (44).removeFromRight (290).withTrimmedTop (14);
         refresh.setBounds (libButtons.removeFromRight (34));
         libButtons.removeFromRight (8);
+        looks.setBounds (libButtons.removeFromLeft (92));
+        libButtons.removeFromLeft (8);
         help.setBounds (libButtons.removeFromLeft (52));
         libButtons.removeFromLeft (8);
         changeLibrary.setBounds (libButtons);
@@ -302,7 +420,7 @@ private:
     Component list;
     Viewport viewport;
     OwnedArray<ProductRow> rows;
-    TextButton selfUpdate, changeLibrary { "Change..." }, help { "Help" }, refresh { CharPointer_UTF8 ("\xe2\x86\xbb") };
+    TextButton selfUpdate, changeLibrary { "Change..." }, help { "Help" }, looks { "Appearance" }, refresh { CharPointer_UTF8 ("\xe2\x86\xbb") };
     std::unique_ptr<FileChooser> chooser;
     TooltipWindow tooltips { this };
     ThreadPool pool { ThreadPoolOptions{}.withNumberOfThreads (1) };   // one job at a time; last member so it's torn down first
