@@ -1,29 +1,42 @@
-// Jeremiah's Junk Drawer look: "Cereal Box" (chosen 2026-12-14, replacing Telemetry Glass).
-// Every product is a cereal box: the window is shiny cardboard in the product's flavour colour, panels are matte
-// milk-white paper with thick ink outlines and hard offset shadows, the product name sits at the top in outlined
-// lettering with its tag under it.
-// This file is identical in every product: change it in one, copy it to all, together with the JDLookFonts/ folder.
+// Jeremiah's Junk Drawer looks. Each appearance (see JDAppearance.h) has its own namespace here:
+//   jdlook::cereal     "Cereal Box" (default): shiny cardboard boxes in each product's flavour colour, milk panels,
+//                      thick ink outlines, hard offset shadows. Lilita One + Nunito.
+//   jdlook::telemetry  "Telemetry Glass": dark flight-deck glass, cyan data, corner brackets, soft glows.
+//                      Chakra Petch + JetBrains Mono.
+// This file is identical in every product: change it in one, copy it to all, together with JDAppearance.h and the
+// JDLookFonts/ folder. To add a look: a new namespace below, a case in makeLookAndFeel(), an entry in JDAppearance.h.
 //
-// Setup in each product's CMakeLists.txt:
+// Setup in each product's CMakeLists.txt (all fonts of every look, about 800 KB):
 //   juce_add_binary_data (JDLookFonts HEADER_NAME JDLookFonts.h NAMESPACE JDLookFonts
-//       SOURCES Source/JDLookFonts/LilitaOne-Regular.ttf Source/JDLookFonts/Nunito-Variable.ttf)
+//       SOURCES Source/JDLookFonts/LilitaOne-Regular.ttf Source/JDLookFonts/Nunito-Variable.ttf
+//               Source/JDLookFonts/ChakraPetch-Regular.ttf Source/JDLookFonts/ChakraPetch-SemiBold.ttf
+//               Source/JDLookFonts/ChakraPetch-Bold.ttf Source/JDLookFonts/JetBrainsMono-SemiBold.ttf)
 //   target_link_libraries (<target> PRIVATE JDLookFonts)
-// Use: one `jdlook::LookAndFeel` member in the editor/main component, setLookAndFeel (&lnf) in the constructor and
-// setLookAndFeel (nullptr) in the destructor. Paint the window with jdlook::paintBox (g, bounds, jdlook::flavour::x),
-// the name with paintLid(), panels with paintPanel(). Primary button: button.getProperties().set (jdlook::hot, true).
-//
-// Cost: the cardboard (halftone, grain, fibre, shine) and the panels' hard shadows are cheap but not free; a window
-// that repaints on mouse moves should cache them in an Image once per size (see Locksmith's paintBackdrop).
-// Fonts: Lilita One (names, buttons, labels) and Nunito (body, numbers; one variable file, weights cloned from it),
-// both SIL OFL 1.1, licences in JDLookFonts/. Ships no names or paths.
+// Use: hold a std::unique_ptr<juce::LookAndFeel_V4> from jdlook::makeLookAndFeel (jdappearance::resolve ("<id>")) in the
+// editor, before every child; setLookAndFeel (it.get()) in the constructor and setLookAndFeel (nullptr) in the destructor.
+// A jdappearance::Watcher tells the editor when the choice changes: make the new one, setLookAndFeel it, then drop the
+// old one, throw away cached backdrops and repaint. Paint code picks its helpers from the look's namespace.
+// Fonts are SIL OFL 1.1 (licences in JDLookFonts/), each typeface is only loaded the first time its look is used.
+// Ships no names or paths.
 // JUCE only remaps plain FontOptions (16.0f) fonts through the *default* look and feel, so custom paint code should
-// call jdlook::title/label/body/num itself; the controls below already do.
-// Neither font has ♯ ♭ ✓ ● → ↑ ↓ ★: write "#", and draw the symbols with paintIcon().
+// call the look's own title/label/body/num/mono itself; the controls already do.
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "JDLookFonts.h"
+#include "JDAppearance.h"
 
 namespace jdlook
+{
+//==============================================================================
+// Cereal Box: every product is a cereal box. The window is shiny cardboard in the product's flavour colour, panels are
+// matte milk-white paper with thick ink outlines and hard offset shadows, the product name sits at the top in outlined
+// lettering with its tag under it. Paint the window with paintBox (g, bounds, flavour::x), the name with paintLid(),
+// panels with paintPanel(). Primary button: button.getProperties().set (hot, true).
+// Cost: the cardboard and the panels' hard shadows are cheap but not free; a window that repaints on mouse moves should
+// cache them in an Image once per size (see Locksmith's paintBackdrop).
+// Lilita One (names, buttons, labels) and Nunito (body, numbers; one variable file, weights cloned from it).
+// Neither font has ♯ ♭ ✓ ● → ↑ ↓ ★: write "#", and draw the symbols with paintIcon().
+namespace cereal
 {
 using juce::Colour;
 
@@ -698,4 +711,501 @@ public:
         g.drawFittedText (text, r.reduced (12, 4).toNearestInt(), juce::Justification::centredLeft, 3);
     }
 };
+} // namespace cereal
+
+//==============================================================================
+// Telemetry Glass: navy ground with soft colour blooms, frosted glass panels with cyan corner brackets, glowing cyan
+// values. Paint the window with paintWindow() and panels with paintGlass(). Primary button: hot, as above.
+// Glass without blur: JUCE can't blur what is behind a component, and our windows only have soft colour blooms behind
+// the panels, so a panel is a tint, a lit top edge, a specular rim and a soft shadow. Shadows and blooms cost a few
+// ms: cache background + panels in an Image (see Locksmith's paintBackdropT).
+// Chakra Petch has no ♯ ♭ ✓ ●: draw text containing them with mono(), which has them all.
+namespace telemetry
+{
+using juce::Colour;
+
+// Palette (dark). Text pairs pass WCAG AA on ground and on the lit top of a glass panel.
+namespace col
+{
+    inline const Colour ground   { 0xff070b12 };
+    inline const Colour panel    { 0xff0d1522 };   // opaque stand-in for glass (menus, tooltips)
+    inline const Colour frame    { 0xff1d2a3d };
+    inline const Colour tick     { 0xff2b3d55 };
+    inline const Colour text     { 0xffd8ecf5 };   // 16.2:1
+    inline const Colour soft     { 0xffb4c6d4 };   // secondary body text
+    inline const Colour dim      { 0xff9fb3c4 };   // labels, 9.1:1 (5.7:1 on lit glass)
+    inline const Colour data     { 0xff46e0ff };   // cyan: values, selection
+    inline const Colour caution  { 0xffffb020 };   // amber: needs attention
+    inline const Colour alert    { 0xffff5a6a };
+    inline const Colour ok       { 0xff7cf5b0 };
+    inline const Colour ink      { 0xff070b12 };   // text on cyan, 12.5:1
+    inline const Colour bloomBlue{ 0xff3b5bff };
+}
+
+inline const juce::Identifier hot { "jdHot" };     // TextButton property: primary (cyan glass) button
+
+//==============================================================================
+// Fonts
+struct Fonts
+{
+    juce::Typeface::Ptr regular, semibold, bold, mono;
+
+    static const Fonts& get()
+    {
+        static const Fonts f;
+        return f;
+    }
+
+private:
+    Fonts()
+    {
+        auto load = [] (const char* data, int size) { return juce::Typeface::createSystemTypefaceFor (data, (size_t) size); };
+        regular  = load (JDLookFonts::ChakraPetchRegular_ttf,   JDLookFonts::ChakraPetchRegular_ttfSize);
+        semibold = load (JDLookFonts::ChakraPetchSemiBold_ttf,  JDLookFonts::ChakraPetchSemiBold_ttfSize);
+        bold     = load (JDLookFonts::ChakraPetchBold_ttf,      JDLookFonts::ChakraPetchBold_ttfSize);
+        mono     = load (JDLookFonts::JetBrainsMonoSemiBold_ttf, JDLookFonts::JetBrainsMonoSemiBold_ttfSize);
+    }
+};
+
+// Sizes are CSS-like px (em size), matching the design canvas.
+inline juce::Font font (juce::Typeface::Ptr t, float px, float tracking = 0.0f)
+{
+    return juce::Font (juce::FontOptions (t).withPointHeight (px).withKerningFactor (tracking));
+}
+inline juce::Font body  (float px = 14.0f) { return font (Fonts::get().regular,  px); }
+inline juce::Font title (float px = 20.0f) { return font (Fonts::get().bold,     px, 0.04f); }
+inline juce::Font label (float px = 11.0f) { return font (Fonts::get().semibold, px, 0.14f); }   // use with UPPERCASE text
+inline juce::Font mono  (float px = 13.0f) { return font (Fonts::get().mono,     px); }
+
+//==============================================================================
+// Painting helpers
+
+// Window ground: navy with three soft blooms that the glass picks up.
+inline void paintWindow (juce::Graphics& g, juce::Rectangle<float> r)
+{
+    g.fillAll (col::ground);
+    auto bloom = [&] (Colour c, float alpha, float fx, float fy, float radius)
+    {
+        auto centre = juce::Point<float> (r.getX() + r.getWidth() * fx, r.getY() + r.getHeight() * fy);
+        juce::ColourGradient grad (c.withAlpha (alpha), centre, c.withAlpha (0.0f), centre.translated (radius, 0), true);
+        g.setGradientFill (grad);
+        g.fillRect (r);
+    };
+    auto size = juce::jmax (r.getWidth(), r.getHeight());
+    bloom (col::data,      0.13f, 0.18f, 0.28f, size * 0.42f);
+    bloom (col::bloomBlue, 0.14f, 0.82f, 0.70f, size * 0.40f);
+    bloom (col::caution,   0.06f, 0.60f, 0.05f, size * 0.28f);
+}
+
+// Cyan corner brackets that follow the rounded corners. len = how far each bracket runs along the edge.
+inline void paintBrackets (juce::Graphics& g, juce::Rectangle<float> r, float radius, Colour c = col::data, float len = 16.0f)
+{
+    r = r.reduced (1.0f);
+    radius = juce::jmin (radius, len - 2.0f);
+    const auto k = 0.4477f * radius;   // bezier handle for a quarter circle
+    juce::Path p;
+    auto corner = [&] (juce::Point<float> a, juce::Point<float> b, juce::Point<float> c1, juce::Point<float> c2, juce::Point<float> d, juce::Point<float> e)
+    {
+        p.startNewSubPath (a); p.lineTo (b); p.cubicTo (c1, c2, d); p.lineTo (e);
+    };
+    const auto x0 = r.getX(), y0 = r.getY(), x1 = r.getRight(), y1 = r.getBottom();
+    corner ({ x0, y0 + len }, { x0, y0 + radius }, { x0, y0 + k }, { x0 + k, y0 }, { x0 + radius, y0 }, { x0 + len, y0 });
+    corner ({ x1 - len, y0 }, { x1 - radius, y0 }, { x1 - k, y0 }, { x1, y0 + k }, { x1, y0 + radius }, { x1, y0 + len });
+    corner ({ x1, y1 - len }, { x1, y1 - radius }, { x1, y1 - k }, { x1 - k, y1 }, { x1 - radius, y1 }, { x1 - len, y1 });
+    corner ({ x0 + len, y1 }, { x0 + radius, y1 }, { x0 + k, y1 }, { x0, y1 - k }, { x0, y1 - radius }, { x0, y1 - len });
+    g.setColour (c);
+    g.strokePath (p, juce::PathStrokeType (2.0f));
+}
+
+enum class Glass { plain, live, tile };   // live = cyan-tinted (selected/playing); tile = small card, no brackets
+
+// A frosted glass panel: shadow, tint, top light, sheen, rim, brackets.
+inline void paintGlass (juce::Graphics& g, juce::Rectangle<float> r, Glass kind = Glass::plain, float radius = 14.0f)
+{
+    juce::Path shape;
+    shape.addRoundedRectangle (r, radius);
+
+    if (kind != Glass::tile)
+        juce::DropShadow (juce::Colours::black.withAlpha (0.45f), 28, { 0, 10 }).drawForPath (g, shape);
+    if (kind == Glass::live)
+        juce::DropShadow (col::data.withAlpha (0.30f), 22, {}).drawForPath (g, shape);
+
+    // tint
+    g.setColour (kind == Glass::live ? col::data.withAlpha (0.14f).overlaidWith (col::panel.withAlpha (0.35f))
+                                     : col::panel.withAlpha (kind == Glass::tile ? 0.25f : 0.5f));
+    g.fillPath (shape);
+
+    // top light, then a sheen from the upper left (gradient-filled paths: no clip, which is slow in software)
+    const float top = kind == Glass::live ? 0.10f : 0.05f;
+    g.setGradientFill (juce::ColourGradient::vertical (juce::Colours::white.withAlpha (top), r.getY(),
+                                                       juce::Colours::white.withAlpha (0.0f), r.getY() + r.getHeight() * 0.45f));
+    g.fillPath (shape);
+    auto sheen = juce::Point<float> (r.getX() + r.getWidth() * 0.18f, r.getY());
+    g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.06f), sheen,
+                                             juce::Colours::white.withAlpha (0.0f), sheen.translated (r.getWidth() * 0.55f, 0), true));
+    g.fillPath (shape);
+
+    // rim: faint all round, bright along the top edge (fades out before the corners)
+    g.setColour (juce::Colours::white.withAlpha (0.10f));
+    g.strokePath (shape, juce::PathStrokeType (1.0f));
+    juce::ColourGradient edge (juce::Colours::white.withAlpha (0.0f), r.getX() + radius, r.getY(),
+                               juce::Colours::white.withAlpha (0.0f), r.getRight() - radius, r.getY(), false);
+    edge.addColour (0.2, juce::Colours::white.withAlpha (kind == Glass::live ? 0.40f : 0.24f));
+    edge.addColour (0.8, juce::Colours::white.withAlpha (kind == Glass::live ? 0.40f : 0.24f));
+    g.setGradientFill (edge);
+    g.fillRect (r.withHeight (1.0f).translated (0, 0.5f).reduced (radius, 0));
+
+    if (kind != Glass::tile)
+        paintBrackets (g, r, radius);
+}
+
+// Ruler ticks every `step` px (under progress bars, header rules).
+inline void paintTicks (juce::Graphics& g, juce::Rectangle<float> r, float step = 8.0f, Colour c = col::tick)
+{
+    g.setColour (c);
+    for (float x = r.getX(); x <= r.getRight(); x += step)
+        g.fillRect (x, r.getY(), 1.0f, r.getHeight());
+}
+
+// "01  THIS CLIP": cyan index + dim caps label, as on every panel.
+inline void paintPanelLabel (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& index, const juce::String& text)
+{
+    auto f = label (11.0f);
+    float x = r.getX();
+    if (index.isNotEmpty())
+    {
+        g.setColour (col::data);
+        g.setFont (f);
+        g.drawText (index, r.withX (x), juce::Justification::centredLeft);
+        x += juce::GlyphArrangement::getStringWidth (f, index) + 6.0f;
+    }
+    g.setColour (col::dim);
+    g.setFont (f);
+    g.drawText (text.toUpperCase(), r.withLeft (x), juce::Justification::centredLeft);
+}
+
+// Text with a soft glow (key names, the playing chord). Only for big, rarely repainted text.
+inline void paintGlowText (juce::Graphics& g, const juce::String& text, juce::Rectangle<float> r, const juce::Font& f,
+                           Colour c, juce::Justification j = juce::Justification::centredLeft, float glow = 0.35f)
+{
+    juce::GlyphArrangement ga;
+    ga.addFittedText (f, text, r.getX(), r.getY(), r.getWidth(), r.getHeight(), j, 1, 1.0f);
+    juce::Path p;
+    ga.createPath (p);
+    juce::DropShadow (col::data.withAlpha (glow), (int) juce::jmax (6.0f, f.getHeight() * 0.4f), {}).drawForPath (g, p);
+    g.setColour (c);
+    g.fillPath (p);
+}
+
+// A rounded bar with a cyan fill that glows (fit scores, progress).
+inline void paintBar (juce::Graphics& g, juce::Rectangle<float> r, float proportion, Colour fill = col::data)
+{
+    const float rad = r.getHeight() * 0.5f;
+    g.setColour (juce::Colours::white.withAlpha (0.08f));
+    g.fillRoundedRectangle (r, rad);
+    auto f = r.withWidth (r.getWidth() * juce::jlimit (0.0f, 1.0f, proportion));
+    if (f.getWidth() <= 0.0f)
+        return;
+    juce::Path p;
+    p.addRoundedRectangle (f, rad);
+    if (fill == col::data)
+        juce::DropShadow (col::data.withAlpha (0.35f), 8, {}).drawForPath (g, p);
+    g.setColour (fill);
+    g.fillPath (p);
+}
+
+// Wordmark: JUNK/DRAWER, tracked caps with a cyan slash.
+inline void paintWordmark (juce::Graphics& g, juce::Point<float> at, float px)
+{
+    auto f = font (Fonts::get().bold, px, 0.18f);
+    g.setFont (f);
+    float x = at.x;
+    for (auto [part, colour] : { std::pair<const char*, Colour> { "JUNK", col::text }, { "/", col::data }, { "DRAWER", col::text } })
+    {
+        g.setColour (colour);
+        const auto w = juce::GlyphArrangement::getStringWidth (f, part);
+        g.drawSingleLineText (part, (int) x, (int) (at.y + px));
+        x += w;
+    }
+}
+
+//==============================================================================
+class LookAndFeel : public juce::LookAndFeel_V4
+{
+public:
+    LookAndFeel()
+    {
+        using namespace juce;
+        const auto& f = Fonts::get();
+        setDefaultSansSerifTypeface (f.regular);
+
+        auto scheme = getDarkColourScheme();
+        scheme.setUIColour (ColourScheme::windowBackground, col::ground);
+        scheme.setUIColour (ColourScheme::widgetBackground, col::panel);
+        scheme.setUIColour (ColourScheme::menuBackground,   col::panel);
+        scheme.setUIColour (ColourScheme::outline,          col::frame);
+        scheme.setUIColour (ColourScheme::defaultText,      col::text);
+        scheme.setUIColour (ColourScheme::defaultFill,      col::data);
+        scheme.setUIColour (ColourScheme::highlightedText,  col::ink);
+        scheme.setUIColour (ColourScheme::highlightedFill,  col::data);
+        scheme.setUIColour (ColourScheme::menuText,         col::text);
+        setColourScheme (scheme);
+
+        setColour (ResizableWindow::backgroundColourId, col::ground);
+        setColour (DocumentWindow::backgroundColourId, col::ground);
+        setColour (Label::textColourId, col::text);
+        setColour (TextButton::textColourOffId, col::text);
+        setColour (TextButton::textColourOnId, col::ink);
+        setColour (ComboBox::textColourId, col::text);
+        setColour (ComboBox::arrowColourId, col::data);
+        setColour (PopupMenu::backgroundColourId, col::panel);
+        setColour (PopupMenu::highlightedBackgroundColourId, col::data.withAlpha (0.18f));
+        setColour (PopupMenu::highlightedTextColourId, col::text);
+        setColour (TextEditor::backgroundColourId, Colours::white.withAlpha (0.05f));
+        setColour (TextEditor::textColourId, col::text);
+        setColour (TextEditor::outlineColourId, Colours::white.withAlpha (0.12f));
+        setColour (TextEditor::focusedOutlineColourId, col::data);
+        setColour (TextEditor::highlightColourId, col::data.withAlpha (0.3f));
+        setColour (CaretComponent::caretColourId, col::data);
+        setColour (Slider::textBoxTextColourId, col::text);
+        setColour (Slider::textBoxOutlineColourId, Colours::transparentBlack);
+        setColour (ListBox::backgroundColourId, Colours::transparentBlack);
+        setColour (ScrollBar::thumbColourId, Colours::white.withAlpha (0.2f));
+        setColour (TooltipWindow::backgroundColourId, col::panel);
+        setColour (TooltipWindow::textColourId, col::text);
+        setColour (ProgressBar::foregroundColourId, col::data);
+        setColour (ProgressBar::backgroundColourId, Colours::white.withAlpha (0.08f));
+        setColour (TableHeaderComponent::backgroundColourId, Colours::transparentBlack);
+        setColour (TableHeaderComponent::textColourId, col::dim);
+        setColour (TableHeaderComponent::outlineColourId, Colours::white.withAlpha (0.07f));
+    }
+
+    juce::Typeface::Ptr getTypefaceForFont (const juce::Font& f) override
+    {
+        const auto& fonts = Fonts::get();
+        if (f.getTypefaceName() == juce::Font::getDefaultMonospacedFontName())
+            return fonts.mono;
+        if (f.getTypefaceName() == juce::Font::getDefaultSansSerifFontName())
+            return f.isBold() ? fonts.bold : fonts.regular;
+        return LookAndFeel_V4::getTypefaceForFont (f);
+    }
+
+    // Buttons: glass pills; jdlook::hot = cyan glass; toggled-on (radio/segmented) = cyan pill, off segments are text only.
+    void drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool over, bool down) override
+    {
+        auto r = b.getLocalBounds().toFloat().reduced (1.5f);
+        const float rad = r.getHeight() * 0.5f;
+        const bool isHot = (bool) b.getProperties()[hot] || b.getToggleState();
+        const float a = b.isEnabled() ? 1.0f : 0.4f;
+        if (down) r = r.translated (0, 1.0f);
+
+        juce::Path p;
+        p.addRoundedRectangle (r, rad);
+        if (b.getRadioGroupId() != 0 && ! isHot)   // unselected segment: text only, a faint well on hover
+        {
+            if (over) { g.setColour (juce::Colours::white.withAlpha (0.06f)); g.fillPath (p); }
+            return;
+        }
+        if (isHot)
+        {
+            juce::DropShadow (col::data.withAlpha ((over ? 0.5f : 0.35f) * a), 16, {}).drawForPath (g, p);
+            g.setColour (col::data.withMultipliedAlpha (a));
+            g.fillPath (p);
+            juce::ColourGradient gloss (juce::Colours::white.withAlpha (0.55f * a), 0, r.getY(),
+                                        juce::Colours::white.withAlpha (0.18f * a), 0, r.getBottom(), false);
+            gloss.addColour (0.5, juce::Colours::white.withAlpha (0.08f * a));
+            gloss.addColour (0.51, juce::Colours::white.withAlpha (0.0f));
+            g.setGradientFill (gloss);
+            g.fillPath (p);
+            g.setColour (juce::Colours::white.withAlpha (0.5f * a));
+        }
+        else
+        {
+            juce::ColourGradient glass (juce::Colours::white.withAlpha ((over ? 0.22f : 0.16f) * a), 0, r.getY(),
+                                        juce::Colours::white.withAlpha (0.07f * a), 0, r.getBottom(), false);
+            glass.addColour (0.5, juce::Colours::white.withAlpha (0.04f * a));
+            g.setGradientFill (glass);
+            g.fillPath (p);
+            g.setColour (juce::Colours::white.withAlpha ((over ? 0.3f : 0.18f) * a));
+        }
+        g.strokePath (p, juce::PathStrokeType (1.0f));
+        // lit top edge
+        g.setColour (juce::Colours::white.withAlpha ((isHot ? 0.8f : 0.35f) * a));
+        g.fillRect (r.reduced (rad, 0).withHeight (1.0f).translated (0, 1.0f));
+    }
+
+    juce::Font getTextButtonFont (juce::TextButton&, int h) override { return label (juce::jlimit (10.0f, 14.0f, (float) h * 0.36f)); }
+
+    void drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool down) override
+    {
+        const bool isHot = (bool) b.getProperties()[hot] || b.getToggleState();
+        g.setFont (getTextButtonFont (b, b.getHeight()));
+        g.setColour ((isHot ? col::ink : col::text).withMultipliedAlpha (b.isEnabled() ? 1.0f : 0.5f));
+        g.drawText (b.getButtonText().toUpperCase(), b.getLocalBounds().translated (0, down ? 1 : 0), juce::Justification::centred);
+    }
+
+    // Knob: a gauge. Tick ring, thin track, glowing cyan value arc, glass cap.
+    void drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, juce::Slider& s) override
+    {
+        auto r = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (2.0f);
+        const float outer = juce::jmin (r.getWidth(), r.getHeight()) * 0.5f;
+        const auto c = r.getCentre();
+        const float arcR = outer * 0.74f, capR = outer * 0.52f;
+        const float a = s.isEnabled() ? 1.0f : 0.4f;
+
+        g.setColour (col::tick.withMultipliedAlpha (a));
+        for (int i = 0; i <= 24; ++i)
+        {
+            const float ang = a0 + (a1 - a0) * (float) i / 24.0f;
+            const auto p = c.getPointOnCircumference (outer - 1.5f, ang);
+            g.fillEllipse (juce::Rectangle<float> (2.0f, 2.0f).withCentre (p));
+        }
+
+        juce::Path track, value;
+        track.addCentredArc (c.x, c.y, arcR, arcR, 0, a0, a1, true);
+        value.addCentredArc (c.x, c.y, arcR, arcR, 0, a0, a0 + (a1 - a0) * pos, true);
+        const float sw = juce::jmax (2.0f, outer * 0.09f);
+        g.setColour (juce::Colours::white.withAlpha (0.08f * a));
+        g.strokePath (track, juce::PathStrokeType (sw, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        juce::Path stroked;
+        juce::PathStrokeType (sw, juce::PathStrokeType::curved, juce::PathStrokeType::rounded).createStrokedPath (stroked, value);
+        juce::DropShadow (col::data.withAlpha (0.6f * a), 6, {}).drawForPath (g, stroked);
+        g.setColour (col::data.withMultipliedAlpha (a));
+        g.fillPath (stroked);
+
+        auto cap = juce::Rectangle<float> (capR * 2, capR * 2).withCentre (c);
+        juce::ColourGradient glass (juce::Colours::white.withAlpha (0.45f), cap.getX() + cap.getWidth() * 0.35f, cap.getY() + cap.getHeight() * 0.2f,
+                                    col::panel.withAlpha (0.8f), cap.getRight(), cap.getBottom(), true);
+        glass.addColour (0.4, juce::Colour (0xff9fdcff).withAlpha (0.12f));
+        g.setGradientFill (glass);
+        g.fillEllipse (cap);
+        g.setColour (juce::Colours::white.withAlpha (0.3f));
+        g.drawEllipse (cap, 1.0f);
+        // pointer
+        g.setColour (col::text.withMultipliedAlpha (a));
+        const float ang = a0 + (a1 - a0) * pos;
+        g.drawLine (juce::Line<float> (c.getPointOnCircumference (capR * 0.35f, ang), c.getPointOnCircumference (capR * 0.85f, ang)), 2.0f);
+    }
+
+    // Horizontal sliders draw as a glowing bar with a small pill thumb; others fall back.
+    void drawLinearSlider (juce::Graphics& g, int x, int y, int w, int h, float sliderPos, float minPos, float maxPos,
+                           juce::Slider::SliderStyle style, juce::Slider& s) override
+    {
+        if (! s.isHorizontal())
+            return LookAndFeel_V4::drawLinearSlider (g, x, y, w, h, sliderPos, minPos, maxPos, style, s);
+        auto r = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h);
+        auto track = r.withSizeKeepingCentre (r.getWidth(), 6.0f);
+        paintBar (g, track, (sliderPos - (float) x) / (float) w);
+        auto thumb = juce::Rectangle<float> (4.0f, 14.0f).withCentre ({ sliderPos, track.getCentreY() });
+        g.setColour (col::text);
+        g.fillRoundedRectangle (thumb, 2.0f);
+    }
+
+    void drawProgressBar (juce::Graphics& g, juce::ProgressBar&, int w, int h, double progress, const juce::String& text) override
+    {
+        auto r = juce::Rectangle<float> ((float) w, (float) h);
+        auto bar = r.removeFromTop (juce::jmin (6.0f, r.getHeight() * 0.5f));
+        paintBar (g, bar, progress >= 0.0 ? (float) progress : 0.0f);
+        paintTicks (g, r.removeFromTop (4.0f).translated (0, 2.0f));
+        if (text.isNotEmpty() && r.getHeight() >= 10.0f)
+        {
+            g.setColour (col::data);
+            g.setFont (mono (11.0f));
+            g.drawText (text, r, juce::Justification::centredRight);
+        }
+    }
+
+    void drawComboBox (juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox& box) override
+    {
+        auto r = juce::Rectangle<float> ((float) w, (float) h).reduced (1.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.06f));
+        g.fillRoundedRectangle (r, 8.0f);
+        g.setColour (box.hasKeyboardFocus (true) ? col::data : juce::Colours::white.withAlpha (0.14f));
+        g.drawRoundedRectangle (r, 8.0f, 1.0f);
+        juce::Path chevron;
+        const float cx = r.getRight() - 14.0f, cy = r.getCentreY();
+        chevron.startNewSubPath (cx - 4, cy - 2); chevron.lineTo (cx, cy + 2); chevron.lineTo (cx + 4, cy - 2);
+        g.setColour (col::data);
+        g.strokePath (chevron, juce::PathStrokeType (1.5f));
+    }
+    juce::Font getComboBoxFont (juce::ComboBox&) override { return body (14.0f); }
+    juce::Font getPopupMenuFont() override { return body (14.0f); }
+    juce::Font getLabelFont (juce::Label& l) override
+    {
+        return l.getFont().getTypefaceName() == juce::Font::getDefaultSansSerifFontName() && ! l.getFont().isBold()
+                 ? body (l.getFont().getHeight() * 0.85f) : l.getFont();
+    }
+
+    void drawPopupMenuBackground (juce::Graphics& g, int w, int h) override
+    {
+        g.fillAll (col::panel);
+        g.setColour (juce::Colours::white.withAlpha (0.10f));
+        g.drawRect (0, 0, w, h);
+    }
+
+    void fillTextEditorBackground (juce::Graphics& g, int w, int h, juce::TextEditor& te) override
+    {
+        g.setColour (te.findColour (juce::TextEditor::backgroundColourId));
+        g.fillRoundedRectangle (juce::Rectangle<float> ((float) w, (float) h).reduced (0.5f), 8.0f);
+    }
+    void drawTextEditorOutline (juce::Graphics& g, int w, int h, juce::TextEditor& te) override
+    {
+        const bool focus = te.hasKeyboardFocus (true) && ! te.isReadOnly();
+        g.setColour (focus ? col::data : te.findColour (juce::TextEditor::outlineColourId));
+        g.drawRoundedRectangle (juce::Rectangle<float> ((float) w, (float) h).reduced (0.5f), 8.0f, focus ? 1.5f : 1.0f);
+    }
+
+    void drawTickBox (juce::Graphics& g, juce::Component& c, float x, float y, float w, float h, bool ticked, bool enabled, bool, bool) override
+    {
+        auto r = juce::Rectangle<float> (x, y, w, h).reduced (1.0f);
+        g.setColour (ticked ? col::data : juce::Colours::white.withAlpha (0.08f));
+        g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (juce::Colours::white.withAlpha (ticked ? 0.5f : 0.2f));
+        g.drawRoundedRectangle (r, 4.0f, 1.0f);
+        if (ticked)
+        {
+            juce::Path tick;
+            tick.startNewSubPath (r.getX() + r.getWidth() * 0.25f, r.getCentreY());
+            tick.lineTo (r.getX() + r.getWidth() * 0.43f, r.getBottom() - r.getHeight() * 0.28f);
+            tick.lineTo (r.getRight() - r.getWidth() * 0.22f, r.getY() + r.getHeight() * 0.28f);
+            g.setColour (col::ink.withMultipliedAlpha (enabled ? 1.0f : 0.5f));
+            g.strokePath (tick, juce::PathStrokeType (2.0f));
+        }
+        juce::ignoreUnused (c);
+    }
+
+    void drawScrollbar (juce::Graphics& g, juce::ScrollBar&, int x, int y, int w, int h, bool vertical,
+                        int thumbStart, int thumbSize, bool over, bool down) override
+    {
+        auto thumb = vertical ? juce::Rectangle<int> (x, thumbStart, w, thumbSize) : juce::Rectangle<int> (thumbStart, y, thumbSize, h);
+        auto t = thumb.toFloat().reduced (vertical ? 3.0f : 1.0f, vertical ? 1.0f : 3.0f);
+        g.setColour (juce::Colours::white.withAlpha (down ? 0.35f : over ? 0.28f : 0.18f));
+        g.fillRoundedRectangle (t, juce::jmin (t.getWidth(), t.getHeight()) * 0.5f);
+    }
+
+    juce::Rectangle<int> getTooltipBounds (const juce::String& tip, juce::Point<int> pos, juce::Rectangle<int> parent) override
+    {
+        return LookAndFeel_V4::getTooltipBounds (tip, pos, parent).expanded (4, 2);
+    }
+    void drawTooltip (juce::Graphics& g, const juce::String& text, int w, int h) override
+    {
+        auto r = juce::Rectangle<float> ((float) w, (float) h);
+        g.setColour (col::panel);
+        g.fillRoundedRectangle (r, 8.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.14f));
+        g.drawRoundedRectangle (r.reduced (0.5f), 8.0f, 1.0f);
+        g.setColour (col::text);
+        g.setFont (body (13.0f));
+        g.drawFittedText (text, r.reduced (10, 4).toNearestInt(), juce::Justification::centredLeft, 3);
+    }
+};
+} // namespace telemetry
+
+//==============================================================================
+// The look and feel for an appearance id; unknown ids get the default (the first in jdappearance::all).
+inline std::unique_ptr<juce::LookAndFeel_V4> makeLookAndFeel (const juce::String& id)
+{
+    if (id == "telemetry") return std::make_unique<telemetry::LookAndFeel>();
+    return std::make_unique<cereal::LookAndFeel>();
+}
 } // namespace jdlook
