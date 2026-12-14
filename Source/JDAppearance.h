@@ -25,7 +25,7 @@ inline constexpr Appearance all[] = {
 inline constexpr const char* follow = "follow";
 
 // Products whose windows follow appearance.json so far (manifest ids). The Junk Drawer app greys out the rest.
-inline constexpr const char* adopted[] = { "locksmith" };
+inline constexpr const char* adopted[] = { "locksmith", "junk-drawer" };
 inline bool isAdopted (const juce::String& product)
 {
     for (auto* id : adopted) if (product == id) return true;

@@ -1034,7 +1034,7 @@ public:
         g.fillRect (r.reduced (rad, 0).withHeight (1.0f).translated (0, 1.0f));
     }
 
-    juce::Font getTextButtonFont (juce::TextButton&, int h) override { return label (juce::jlimit (10.0f, 14.0f, h * 0.36f)); }
+    juce::Font getTextButtonFont (juce::TextButton&, int h) override { return label (juce::jlimit (10.0f, 14.0f, (float) h * 0.36f)); }
 
     void drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool down) override
     {

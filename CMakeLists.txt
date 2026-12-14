@@ -16,6 +16,12 @@ juce_add_gui_app(JunkDrawer
 
 target_sources(JunkDrawer PRIVATE Source/Main.cpp Source/Core.cpp)
 
+# The look (Source/JDLook.h): every appearance's fonts, SIL OFL 1.1 (licences in Source/JDLookFonts/).
+juce_add_binary_data(JDLookFonts HEADER_NAME JDLookFonts.h NAMESPACE JDLookFonts
+    SOURCES Source/JDLookFonts/LilitaOne-Regular.ttf Source/JDLookFonts/Nunito-Variable.ttf
+            Source/JDLookFonts/ChakraPetch-Regular.ttf Source/JDLookFonts/ChakraPetch-SemiBold.ttf
+            Source/JDLookFonts/ChakraPetch-Bold.ttf Source/JDLookFonts/JetBrainsMono-SemiBold.ttf)
+
 # License key secret, shared with tools/make-key. No secret, no build.
 if(NOT JD_LICENSE_SECRET)
     set(JD_LICENSE_SECRET "$ENV{JD_LICENSE_SECRET}")
@@ -35,7 +41,7 @@ target_compile_definitions(JunkDrawer PRIVATE
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:JunkDrawer,JUCE_PRODUCT_NAME>"
     JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:JunkDrawer,JUCE_VERSION>")
 target_link_libraries(JunkDrawer
-    PRIVATE juce::juce_gui_basics juce::juce_cryptography
+    PRIVATE juce::juce_gui_basics juce::juce_cryptography JDLookFonts
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
 # VST3 goes to C:\Program Files\Common Files\VST3, which needs admin
