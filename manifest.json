@@ -39,21 +39,21 @@
     {
       "id": "locksmith",
       "name": "Locksmith : Keyfinder",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "requires": [
         "mvze-plugin-helper"
       ],
       "blurb": "Key and chord finder for your clips. On Windows, chord previews need a MIDI port named Locksmith (loopMIDI or a Windows MIDI loopback).",
       "assets": {
         "win": {
-          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/locksmith-v1.1.0/locksmith-1.1.0-win.zip",
-          "sha256": "8b95535f29c7d39806cb94bc2b806800f3942a6c8fb6bb10db156899da149cfa",
-          "size": 3012837
+          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/locksmith-v1.2.0/locksmith-1.2.0-win.zip",
+          "sha256": "601e52fe7af629460cf08a2785579729b62591cd5cc1a00639b37d6feb1da7a3",
+          "size": 3468192
         },
         "mac": {
-          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/locksmith-v1.1.0/locksmith-1.1.0-mac.zip",
-          "sha256": "a429cfa7a58ac8a5cab74c3984304cdcf0afe18f7e95952e793c40c62f1bc791",
-          "size": 4850353
+          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/locksmith-v1.2.0/locksmith-1.2.0-mac.zip",
+          "sha256": "789128474e681d7f164ecaf2e15e358caaa0abc1c19bb9b18aa3cf616afdcf11",
+          "size": 5284747
         }
       }
     },
