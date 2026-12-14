@@ -100,16 +100,16 @@
     {
       "id": "send-to-uvr",
       "name": "Send to UVR",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "requires": [
         "mvze-plugin-helper"
       ],
       "blurb": "Splits the selected Live clip into stems with UVR's models, presets and ensembles, and puts them on new tracks lined up under it. Mac only. Needs UVR Remix 2 (github.com/jeremiahmvze/uvr-remix) and MVZE Plugin Helper.",
       "assets": {
         "mac": {
-          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/send-to-uvr-v1.0.0/send-to-uvr-1.0.0-mac.zip",
-          "sha256": "798b813b79dedd3068e20fd086239b7e6d2a8378b23b94ff8fcf038c583e6f09",
-          "size": 3798352
+          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/send-to-uvr-v1.1.0/send-to-uvr-1.1.0-mac.zip",
+          "sha256": "7b141b192208b495258218426a5d42a21f3507fa0055780887203e59fc4f5369",
+          "size": 3829701
         }
       }
     }
