@@ -1,4 +1,5 @@
 #include "Core.h"
+#include "JDLicense.h"
 #include <juce_cryptography/juce_cryptography.h>
 
 namespace jd
@@ -71,7 +72,19 @@ Result parseManifest (const String& json, Manifest& out)
             return Result::fail ("Manifest product without id");
     }
 
+    if (auto* revoked = v.getProperty ("revoked", {}).getArray())
+        for (auto& serial : *revoked)
+            if (serial.isInt() || serial.isInt64())
+                out.revoked.add ((int64) serial);
+
     return Result::ok();
+}
+
+bool dropRevokedKey (const Manifest& m)
+{
+    const auto f = jdlicense::licenseFile();
+    const auto serial = jdlicense::parse (f.loadFileAsString().trim());
+    return serial >= 0 && m.revoked.contains (serial) && f.deleteFile();
 }
 
 // http(s):// or file:// URL into memory. Progress is reported if the length is known (or `expectedSize`).
@@ -175,14 +188,21 @@ File Settings::defaultUserLibrary()
 
 void Settings::load()
 {
-    auto path = JSON::parse (settingsDir().getChildFile ("settings.json")).getProperty ("userLibrary", {}).toString();
+    const auto json = JSON::parse (settingsDir().getChildFile ("settings.json"));
+    auto path = json.getProperty ("userLibrary", {}).toString();
     userLibrary = path.isNotEmpty() ? File (path) : defaultUserLibrary();
+    keyLock.fails = json.getProperty ("keyFails", 0);
+    keyLock.lockouts = json.getProperty ("keyLockouts", 0);
+    keyLock.lockedUntilMs = json.getProperty ("keyLockedUntil", 0);
 }
 
 void Settings::save() const
 {
     auto* o = new DynamicObject();
     o->setProperty ("userLibrary", userLibrary.getFullPathName());
+    o->setProperty ("keyFails", keyLock.fails);
+    o->setProperty ("keyLockouts", keyLock.lockouts);
+    o->setProperty ("keyLockedUntil", keyLock.lockedUntilMs);
     writeJson (settingsDir().getChildFile ("settings.json"), var (o));
 }
 

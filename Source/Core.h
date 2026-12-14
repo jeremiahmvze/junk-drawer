@@ -20,20 +20,45 @@ struct Product
     StringArray requires;
     Asset asset;                       // this platform's asset; url empty = not available here
 };
-struct Manifest { Product installer; Array<Product> products; };
+struct Manifest { Product installer; Array<Product> products; Array<int64> revoked; };   // revoked: key serials (numbers only)
 
 // json is manifest.json text. Fills `out` with this platform's assets. "installer" key is the app itself.
 Result parseManifest (const String& json, Manifest& out);
 // Loads from an http(s) URL or a local file path (for tests). Blocking.
 Result loadManifest (const String& urlOrPath, Manifest& out);
 
+// If license.txt holds a key whose serial is in m.revoked, deletes license.txt and returns true.
+bool dropRevokedKey (const Manifest& m);
+
 // Where settings.json and installed.json live.
 // Win: %APPDATA%\Junk Drawer   Mac: $HOME/Library/Application Support/Junk Drawer
 File settingsDir();
 
+// Wrong-key lockout: 3 wrong keys, then a wait of 15 min that doubles with each further lockout.
+// A valid key resets it. Saved in settings.json so quitting doesn't reset it.
+// ponytail: offline lockout, beaten by deleting settings.json or moving the clock; it only slows a brute force down
+struct KeyLock
+{
+    int fails = 0, lockouts = 0;
+    int64 lockedUntilMs = 0;           // ms since epoch
+
+    static constexpr int maxTries = 3;
+    static constexpr int64 firstWaitMs = 15 * 60 * 1000;
+
+    int64 waitMs (int64 nowMs) const   { return jmax ((int64) 0, lockedUntilMs - nowMs); }   // 0 = may try now
+    void record (bool valid, int64 nowMs)
+    {
+        if (valid) { *this = {}; return; }
+        if (++fails < maxTries) return;
+        fails = 0;
+        lockedUntilMs = nowMs + (firstWaitMs << jmin (lockouts++, 20));
+    }
+};
+
 struct Settings
 {
     File userLibrary;                  // Ableton User Library
+    KeyLock keyLock;
     static File defaultUserLibrary();  // Win: %USERPROFILE%\Documents\Ableton\User Library  Mac: $HOME/Music/Ableton/User Library
     void load();                       // missing file/key = defaults
     void save() const;

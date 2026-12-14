@@ -1,0 +1,3 @@
+#!/bin/sh
+# Make a license key for a friend: tools/make-key "Their Name". The code is in jdkeys.py.
+exec python3 "$(dirname "$0")/jdkeys.py" "$@"

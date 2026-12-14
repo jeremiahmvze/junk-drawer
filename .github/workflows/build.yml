@@ -12,6 +12,8 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      JD_LICENSE_SECRET: ${{ secrets.JD_LICENSE_SECRET }}   # license key secret, same as ~/.config/junk-drawer/key-secret
     defaults:
       run:
         shell: bash
@@ -30,6 +32,9 @@ jobs:
 
       - name: Build
         run: cmake --build build --config Release --parallel
+
+      - name: License key test
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} tools/test_keys.py build/JDKeyCheck_artefacts/Release/JDKeyCheck
 
       # ---- Windows ----
       - name: Build installer
