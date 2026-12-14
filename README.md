@@ -71,8 +71,16 @@ It takes the newest successful `build.yml` run of `jeremiahmvze/<id>` that has t
 ```
 git clone --recurse-submodules https://github.com/jeremiahmvze/junk-drawer
 cd junk-drawer
-cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DJD_LICENSE_SECRET=$(cat ~/.config/junk-drawer/key-secret)
 cmake --build build --config Release
 ```
+
+**License keys.** Locksmith, VocalSeek and Send to UVR need a key; one key unlocks all of them. Keys are entered in Junk Drawer, which saves them to `license.txt` (Mac `~/Library/Application Support/Junk Drawer/`, Windows `%LOCALAPPDATA%\Junk Drawer\`). Plugins read that file with `Source/JDLicense.h`, the same file in every repo. After 3 wrong keys Junk Drawer waits 15 minutes, doubling with each further lockout; the count lives in `settings.json`.
+
+- Make a key: `tools/make-key "Friend Name"` prints it and logs `date,name,serial` to `~/.config/junk-drawer/keys.csv`. The first run creates the secret `~/.config/junk-drawer/key-secret` (mode 600). Keep it out of every repo.
+- Every build needs that secret, via `-DJD_LICENSE_SECRET=...` or the `JD_LICENSE_SECRET` environment variable (the CI secret of the same name). Without it, configuring fails.
+- `tools/jdkeys.py` is the same logic as a stdlib-only module: `mint(serial, secret)` and `parse(key, secret)` (serial or `None`). Serials must be unique and increasing; `make-key` uses the highest serial in `keys.csv` + 1.
+- Revoke a key: add its serial to `"revoked": [3, 17]` at the top level of `manifest.json` (numbers only, never names). On its next update check Junk Drawer deletes a revoked `license.txt` and shows "This key was revoked"; it also refuses the key when typed.
+- Test (Python against C++, lockout, revocation): `python3 tools/test_keys.py build/JDKeyCheck_artefacts/Release/JDKeyCheck`.
 
 On Windows the installer is built with Inno Setup: `iscc /DAppVersion=1.0.0 installer/win.iss`.

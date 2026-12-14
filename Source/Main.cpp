@@ -1,5 +1,6 @@
 // Junk Drawer: window, product list, CLI. All file/network work is in Core.cpp.
 #include "Core.h"
+#include "JDLicense.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <iostream>
 
@@ -177,7 +178,7 @@ struct ProductRow final : Component
 };
 
 //==============================================================================
-struct MainComponent final : Component
+struct MainComponent final : Component, private Timer
 {
     explicit MainComponent (String manifestSource) : source (std::move (manifestSource))
     {
@@ -200,6 +201,19 @@ struct MainComponent final : Component
         help.onClick = [] { showLiveSetup(); };
         refresh.setTooltip ("Check for updates");
 
+        addChildComponent (keyField);
+        addChildComponent (keyButton);
+        keyField.setTextToShowWhenEmpty ("XXXXX-XXXXX-XXXXX-XXXXX-XXXXX", palette::dim);
+        keyField.setColour (TextEditor::backgroundColourId, palette::card);
+        keyField.setColour (TextEditor::outlineColourId, palette::line);
+        keyField.setColour (TextEditor::focusedOutlineColourId, palette::accent);
+        keyField.setColour (TextEditor::textColourId, palette::text);
+        keyField.setIndents (10, 7);
+        keyField.onReturnKey = [this] { tryKey(); };
+        keyButton.onClick = [this] { tryKey(); };
+        keyMessage = "Your key unlocks Locksmith, VocalSeek and Send to UVR.";
+        updateKey();
+
         setSize (680, 600);
         fetch();
     }
@@ -218,6 +232,10 @@ struct MainComponent final : Component
         g.setColour (palette::dim);
         g.setFont (FontOptions (13.0f));
         g.drawText ("Install, update and remove plugins for Ableton Live.", header, Justification::topLeft);
+
+        g.setColour (keyIsError ? palette::bad : unlocked ? palette::ok : palette::dim);
+        g.setFont (FontOptions (12.5f));
+        g.drawFittedText (keyMessage, keyMessageArea, Justification::centredLeft, 2);
 
         auto footer = getLocalBounds().removeFromBottom (footerHeight).reduced (24, 0);
         g.setColour (palette::line);
@@ -245,6 +263,15 @@ struct MainComponent final : Component
         selfUpdate.setBounds (r.getRight() - 190, 30, 190, 30);
         r.removeFromTop (84);
 
+        auto keyRow = r.removeFromTop (keyHeight).withTrimmedBottom (14);
+        keyMessageArea = keyRow;
+        if (! unlocked)
+        {
+            keyField.setBounds (keyRow.removeFromLeft (290));
+            keyButton.setBounds (keyRow.removeFromLeft (100).translated (8, 0));
+            keyMessageArea = keyRow.withTrimmedLeft (20);
+        }
+
         auto footer = r.removeFromBottom (footerHeight);
         auto libButtons = footer.removeFromTop (44).removeFromRight (190).withTrimmedTop (14);
         refresh.setBounds (libButtons.removeFromRight (34));
@@ -258,13 +285,19 @@ struct MainComponent final : Component
     }
 
 private:
-    static constexpr int footerHeight = 82, rowHeight = 84, gap = 10;
+    static constexpr int footerHeight = 82, rowHeight = 84, gap = 10, keyHeight = 48;
 
     String source;
     jd::Settings settings;
     jd::Manifest manifest;
     bool busy = false, statusIsError = false;
     String status;
+
+    bool unlocked = false, keyIsError = false;
+    String keyMessage;
+    Rectangle<int> keyMessageArea;
+    TextEditor keyField;
+    TextButton keyButton { "Enter key" };
 
     Component list;
     Viewport viewport;
@@ -273,6 +306,83 @@ private:
     std::unique_ptr<FileChooser> chooser;
     TooltipWindow tooltips { this };
     ThreadPool pool { ThreadPoolOptions{}.withNumberOfThreads (1) };   // one job at a time; last member so it's torn down first
+
+    static String minutes (int64 ms)
+    {
+        const auto secs = (ms + 999) / 1000;
+        return String (secs / 60) + ":" + String (secs % 60).paddedLeft ('0', 2);
+    }
+
+    // Shows the key field, the lockout wait or "unlocked" from the license file and settings.keyLock.
+    void updateKey()
+    {
+        unlocked = jdlicense::isUnlocked();
+        const auto wait = settings.keyLock.waitMs (Time::currentTimeMillis());
+        keyField.setVisible (! unlocked);
+        keyButton.setVisible (! unlocked);
+        keyField.setEnabled (wait == 0);
+        keyButton.setEnabled (wait == 0);
+
+        if (unlocked)
+            keyMessage = CharPointer_UTF8 ("\xe2\x9c\x93 Key entered: Locksmith, VocalSeek and Send to UVR are unlocked.");
+        else if (wait > 0)
+            keyMessage = "Too many wrong keys. Try again in " + minutes (wait) + ".";
+        keyIsError = ! unlocked && wait > 0;
+
+        if (wait > 0) startTimer (1000);
+        else          stopTimer();
+        resized();
+        repaint();
+    }
+
+    void timerCallback() override
+    {
+        if (settings.keyLock.waitMs (Time::currentTimeMillis()) == 0)
+            keyMessage = "Enter your key again.";
+        updateKey();
+    }
+
+    void tryKey()
+    {
+        const auto now = Time::currentTimeMillis();
+        if (settings.keyLock.waitMs (now) > 0)
+            return updateKey();
+
+        const auto key = keyField.getText().trim().toUpperCase();
+        if (key.isEmpty())
+            return;
+
+        const auto serial = jdlicense::parse (key);
+        if (serial >= 0 && manifest.revoked.contains (serial))
+        {
+            keyMessage = "This key was revoked.";
+            keyField.clear();
+            updateKey();
+            keyIsError = true;
+            return repaint();
+        }
+
+        const bool ok = serial >= 0;
+        settings.keyLock.record (ok, now);
+        settings.save();
+
+        if (ok)
+        {
+            const auto f = jdlicense::licenseFile();
+            if (! f.getParentDirectory().createDirectory() || ! f.replaceWithText (key + "\n"))
+                keyMessage = "Couldn't save the key to " + f.getFullPathName() + ".";
+        }
+        else if (settings.keyLock.waitMs (now) == 0)
+        {
+            const auto left = jd::KeyLock::maxTries - settings.keyLock.fails;
+            keyMessage = "That key didn't work. " + String (left) + (left == 1 ? " try left." : " tries left.");
+        }
+
+        keyField.clear();
+        updateKey();
+        keyIsError = ! unlocked;
+        repaint();
+    }
 
     void setStatus (const String& s, bool error = false)
     {
@@ -386,6 +496,12 @@ private:
                  else
                  {
                      manifest = *loaded;
+                     if (jd::dropRevokedKey (manifest))
+                     {
+                         keyMessage = "This key was revoked.";
+                         updateKey();
+                         keyIsError = true;
+                     }
                      sync();
                  }
              });

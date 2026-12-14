@@ -15,6 +15,21 @@ juce_add_gui_app(JunkDrawer
     VERSION ${JD_VERSION})
 
 target_sources(JunkDrawer PRIVATE Source/Main.cpp Source/Core.cpp)
+
+# License key secret, shared with tools/make-key. No secret, no build.
+if(NOT JD_LICENSE_SECRET)
+    set(JD_LICENSE_SECRET "$ENV{JD_LICENSE_SECRET}")
+endif()
+if(NOT JD_LICENSE_SECRET MATCHES "^[0-9a-fA-F]+$")
+    message(FATAL_ERROR "JD_LICENSE_SECRET is missing. Configure with -DJD_LICENSE_SECRET=$(cat ~/.config/junk-drawer/key-secret) or set the JD_LICENSE_SECRET environment variable (a CI secret).")
+endif()
+target_compile_definitions(JunkDrawer PRIVATE JD_LICENSE_SECRET="${JD_LICENSE_SECRET}")
+
+# Test helper for tools/test_keys.py; not shipped.
+juce_add_console_app(JDKeyCheck)
+target_sources(JDKeyCheck PRIVATE tools/key_check.cpp Source/Core.cpp)
+target_compile_definitions(JDKeyCheck PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JD_LICENSE_SECRET="${JD_LICENSE_SECRET}")
+target_link_libraries(JDKeyCheck PRIVATE juce::juce_core juce::juce_cryptography)
 target_compile_definitions(JunkDrawer PRIVATE
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:JunkDrawer,JUCE_PRODUCT_NAME>"
