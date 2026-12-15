@@ -5,8 +5,9 @@
 //   Mac: $HOME/Library/Application Support/Junk Drawer/appearance.json   Win: %APPDATA%\Junk Drawer\appearance.json
 //   { "global": "cereal", "products": { "locksmith": "follow", "vocalseek": "telemetry" } }
 // "global" is the sweep across every product; a product entry is "follow" (use global) or an appearance id.
-// Product ids are the manifest ids (locksmith, vocalseek, send-to-uvr, kilohearts-wrappers, mvze-plugin-helper,
-// junk-drawer). A missing file, entry or unknown id means the default, so older products meet newer looks safely.
+// Product ids are the manifest ids of the products with a window: junk-drawer, locksmith, vocalseek, send-to-uvr.
+// Not themed: kilohearts-wrappers keep the Kilohearts look, mvze-plugin-helper has no window.
+// A missing file, entry or unknown id means the default, so older products meet newer looks safely.
 // Needs juce_events only (no fonts): the Junk Drawer app uses it without JDLook.h.
 #pragma once
 #include <juce_events/juce_events.h>

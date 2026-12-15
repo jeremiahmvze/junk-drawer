@@ -214,13 +214,13 @@ struct AppearancePanel final : Component
             jdappearance::setGlobal (jdappearance::all[global.getSelectedId() - 1].id);
             for (auto* r : rows) r->refresh();
         };
-        // Junk Drawer itself first; the helper has no window to dress.
+        // Junk Drawer itself first. Not themed: the helper has no window, the wrappers keep the Kilohearts look.
         jd::Product self;
         self.id = "junk-drawer";
         self.name = "Junk Drawer";
         Array<jd::Product> tools { self };
         for (auto& p : products)
-            if (p.id != "junk-drawer" && p.id != "mvze-plugin-helper") tools.add (p);
+            if (p.id != "junk-drawer" && p.id != "mvze-plugin-helper" && p.id != "kilohearts-wrappers") tools.add (p);
         for (auto& p : tools)
         {
             auto* r = rows.add (new Row (p));
