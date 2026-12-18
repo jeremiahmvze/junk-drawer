@@ -116,6 +116,12 @@ def main():
         check((userlib / "Remote Scripts").is_dir(), "Remote Scripts root still exists")
         check(userlib.is_dir(), "User Library root still exists")
         check(dep_file.is_file() and version("fixture-dep") == "1.0.0" and version("fixture") is None, "fixture-dep still installed, fixture dropped")
+
+        # 5. install all: puts back what's missing, then has nothing left to do
+        write_manifest(manifest, "2.0.0", asset(tmp / "fixture-2.0.0.zip"), dep)
+        check(run("--install", "all") == 0, "install all exits 0")
+        check(version("fixture") == "2.0.0" and version("fixture-dep") == "1.0.0", "install all installed fixture 2.0.0, kept fixture-dep")
+        check(run("--install", "all") == 0, "install all with nothing pending exits 0")
     finally:
         if not os.environ.get("JD_KEEP"):
             shutil.rmtree(tmp, ignore_errors=True)
