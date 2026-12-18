@@ -78,6 +78,41 @@ static Result installWithDeps (const jd::Manifest& m, const String& id, const jd
     return Result::ok();
 }
 
+// Products this platform can install that are missing or older than the manifest.
+static StringArray pendingInstalls (const jd::Manifest& m)
+{
+    const auto installed = jd::loadInstalled();
+    StringArray ids;
+    for (auto& p : m.products)
+    {
+        auto it = installed.find (p.id);
+        if (p.version.isNotEmpty() && p.asset.url.isNotEmpty()
+            && (it == installed.end() || jd::compareVersions (it->second.version, p.version) < 0))
+            ids.add (p.id);
+    }
+    return ids;
+}
+
+// Installs or updates everything pending, in manifest order. Stops at the first failure.
+// onStart(name, index, count) runs on the calling thread before each product.
+static Result installAll (const jd::Manifest& m, const jd::Settings& s,
+                          const std::function<void (const String&, int, int)>& onStart = {})
+{
+    const auto ids = pendingInstalls (m);
+    for (int i = 0; i < ids.size(); ++i)
+    {
+        if (! pendingInstalls (m).contains (ids[i]))   // already installed as an earlier product's dependency
+            continue;
+        if (onStart)
+            for (auto& p : m.products)
+                if (p.id == ids[i])
+                    onStart (p.name, i, ids.size());
+        if (auto r = installWithDeps (m, ids[i], s, {}); r.failed())
+            return r;
+    }
+    return Result::ok();
+}
+
 //==============================================================================
 //==============================================================================
 struct ProductRow final : Component
@@ -335,6 +370,10 @@ struct MainComponent final : Component, private Timer
         addChildComponent (selfUpdate);
         selfUpdate.onClick = [this] { runSelfUpdate(); };
         setHot (selfUpdate, true);
+        addChildComponent (installAllButton);
+        installAllButton.onClick = [this] { runInstallAll(); };
+        installAllButton.setTooltip ("Install or update everything available for this computer");
+        setHot (installAllButton, true);
         setHot (keyButton, true);
 
         for (auto* b : { &changeLibrary, &refresh, &help, &looks })
@@ -401,7 +440,13 @@ struct MainComponent final : Component, private Timer
     void resized() override
     {
         auto r = getLocalBounds().reduced (24, 0);
-        selfUpdate.setBounds (r.getRight() - 210, 26, 210, 34);
+        auto right = r.getRight();
+        if (selfUpdate.isVisible())
+        {
+            selfUpdate.setBounds (right - 210, 26, 210, 34);
+            right -= 220;
+        }
+        installAllButton.setBounds (right - 120, 26, 120, 34);
         r.removeFromTop (headerHeight);
 
         auto keyRow = r.removeFromTop (keyHeight).withTrimmedBottom (14);
@@ -483,7 +528,7 @@ private:
     Component list;
     Viewport viewport;
     OwnedArray<ProductRow> rows;
-    TextButton selfUpdate, changeLibrary { "Change..." }, help { "Help" }, looks { "Appearance" }, refresh { "Check" };
+    TextButton selfUpdate, installAllButton { "Install all" }, changeLibrary { "Change..." }, help { "Help" }, looks { "Appearance" }, refresh { "Check" };
     std::unique_ptr<FileChooser> chooser;
     TooltipWindow tooltips { this };
     ThreadPool pool { ThreadPoolOptions{}.withNumberOfThreads (1) };   // one job at a time; last member so it's torn down first
@@ -615,9 +660,11 @@ private:
                                && jd::compareVersions (self.version, JUCEApplication::getInstance()->getApplicationVersion()) > 0);
         selfUpdate.setButtonText ("Update Junk Drawer to " + self.version);
         selfUpdate.setEnabled (! busy);
+        installAllButton.setVisible (pendingInstalls (manifest).size() > 1);
+        installAllButton.setEnabled (! busy);
         changeLibrary.setEnabled (! busy);
         refresh.setEnabled (! busy);
-        layoutRows();
+        resized();
 
         if (! busy && ! statusIsError)
             setStatus (updates == 0 ? String ("Everything is up to date.")
@@ -705,6 +752,33 @@ private:
              });
     }
 
+    void runInstallAll()
+    {
+        statusIsError = false;
+        const auto withHelper = pendingInstalls (manifest).contains ("mvze-plugin-helper");
+        SafePointer<MainComponent> self (this);
+        run ("Installing everything", nullptr,
+             [m = manifest, s = settings, self] (const jd::Progress&)
+             {
+                 return installAll (m, s, [self] (const String& name, int i, int n)
+                 {
+                     MessageManager::callAsync ([self, name, i, n]
+                     {
+                         if (self != nullptr)
+                             self->setStatus ("Installing " + name + " (" + String (i + 1) + " of " + String (n) + ")...");
+                     });
+                 });
+             },
+             [this, withHelper] (Result r)
+             {
+                 if (r.failed())
+                     return;
+                 setStatus ("Installed everything.");
+                 if (withHelper)
+                     showLiveSetup();
+             });
+    }
+
     void removeRow (ProductRow* row)
     {
         const auto id = row->product.id, name = row->product.name;
@@ -763,7 +837,7 @@ struct JunkDrawerApp final : JUCEApplication
         if (source.isEmpty())
             source = jd::defaultManifestUrl;
 
-        // Headless: --install <id> / --remove <id>. Exit code 0 = ok.
+        // Headless: --install <id|all> / --remove <id>. Exit code 0 = ok.
         if (args.contains ("--install") || args.contains ("--remove"))
         {
             setApplicationReturnValue (runCli (source, option ("--install"), option ("--remove")) ? 0 : 1);
@@ -816,7 +890,7 @@ struct JunkDrawerApp final : JUCEApplication
 
         jd::Settings s;
         s.load();
-        return report (installWithDeps (m, installId, s, {}), "install " + installId);
+        return report (installId == "all" ? installAll (m, s) : installWithDeps (m, installId, s, {}), "install " + installId);
     }
 
     struct Window final : DocumentWindow
