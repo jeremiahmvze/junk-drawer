@@ -381,6 +381,7 @@ Result installProduct (const Product& p, const Settings& s, const Progress& prog
 
     // Check every entry before touching the disk. Maps entry index -> destination file.
     std::map<int, File> targets;
+    Array<File> vst3Bundles;
 
     for (int i = 0; i < zip.getNumEntries(); ++i)
     {
@@ -397,6 +398,9 @@ Result installProduct (const Product& p, const Settings& s, const Progress& prog
 
         if (! name.endsWithChar ('/'))
             targets[i] = root.getChildFile (name.fromFirstOccurrenceOf ("/", false, false));
+
+        if (parts[0] == "VST3" && parts[1].endsWithIgnoreCase (".vst3"))
+            vst3Bundles.addIfNotAlreadyThere (root.getChildFile (parts[1]));
     }
 
     // Extract to a staging folder first so a bad zip leaves the old install alone.
@@ -429,6 +433,23 @@ Result installProduct (const Product& p, const Settings& s, const Progress& prog
 
         written.add (target.getFullPathName());
     }
+
+   #if JUCE_MAC
+    // Live won't load a .vst3 whose signature doesn't match its files, and the plugin builds sign before
+    // JUCE writes moduleinfo.json. So re-sign each bundle ad hoc here, then record any file codesign added.
+    for (auto& bundle : vst3Bundles)
+    {
+        ChildProcess proc;
+        if (! (proc.start (StringArray { "/usr/bin/codesign", "--force", "--sign", "-", bundle.getFullPathName() })
+               && proc.waitForProcessToFinish (60000) && proc.getExitCode() == 0))
+        {
+            deleteFiles (written);
+            return Result::fail ("Could not sign " + bundle.getFileName());
+        }
+        for (auto& f : bundle.findChildFiles (File::findFiles, true))
+            written.addIfNotAlreadyThere (f.getFullPathName());
+    }
+   #endif
 
     auto installed = loadInstalled();
     installed[p.id] = { p.version, written };
