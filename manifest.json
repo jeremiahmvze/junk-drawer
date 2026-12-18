@@ -2,17 +2,17 @@
   "installer": {
     "id": "junk-drawer",
     "name": "Junk Drawer",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "assets": {
       "win": {
-        "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/v1.2.0/junk-drawer-1.2.0-win.exe",
-        "sha256": "24b2b21c21b0244cabdc286f6ce9cf0fff410a31cd2bb6e7a04e5985b10119b7",
-        "size": 4850775
+        "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/v1.3.0/junk-drawer-1.3.0-win.exe",
+        "sha256": "321d000207874f77ece424262ecac2bce588e487c54c4339362ecd4c67c783c7",
+        "size": 4852441
       },
       "mac": {
-        "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/v1.2.0/junk-drawer-1.2.0-mac.zip",
-        "sha256": "9574b54c1c7b4f64409a3d901e6d2469ec107b6e65d933cafefc8e7fc420e527",
-        "size": 8123199
+        "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/v1.3.0/junk-drawer-1.3.0-mac.zip",
+        "sha256": "1cd3cb57fadf286bc8b5c8cdfef195e0124930672033947950ee67069fe7bed7",
+        "size": 8135100
       }
     }
   },
