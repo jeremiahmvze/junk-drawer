@@ -61,7 +61,7 @@ def main():
         installed_json = home / "Library" / "Application Support" / "Junk Drawer" / "installed.json"
 
     amxd = userlib / "Presets/Audio Effects/Max Audio Effect/Junk Drawer/kHs/Fixture.amxd"
-    v1_files = [vst3 / "Fixture.vst3/Contents/x.txt", userlib / "Remote Scripts/Fixture/__init__.py", amxd, appdir / "bin/tool"]
+    v1_files = [vst3 / "Fixture.vst3/Contents/Resources/x.txt", userlib / "Remote Scripts/Fixture/__init__.py", amxd, appdir / "bin/tool"]
     dep_file = userlib / "Remote Scripts/FixtureDep/__init__.py"
 
     def run(*args):
@@ -74,8 +74,13 @@ def main():
         except Exception:
             return None
 
+    # A real (unsigned) bundle, so the Mac install has something to sign: Junk Drawer must re-sign it.
+    plist = ('<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>Fixture</string>'
+             '<key>CFBundleIdentifier</key><string>test.jd.fixture</string><key>CFBundlePackageType</key><string>BNDL</string></dict></plist>')
     body = {
-        "VST3/Fixture.vst3/Contents/x.txt": ("x", 0o644),
+        "VST3/Fixture.vst3/Contents/Info.plist": (plist, 0o644),
+        "VST3/Fixture.vst3/Contents/MacOS/Fixture": (b"x" if WIN else Path("/usr/bin/true").read_bytes(), 0o755),
+        "VST3/Fixture.vst3/Contents/Resources/x.txt": ("x", 0o644),
         "RemoteScripts/Fixture/__init__.py": ("# fixture", 0o644),
         "UserLibrary/Presets/Audio Effects/Max Audio Effect/Junk Drawer/kHs/Fixture.amxd": ("amxd", 0o644),
         "App/bin/tool": ("#!/bin/sh\n", 0o755),
@@ -95,6 +100,9 @@ def main():
         if not WIN:
             check(os.access(appdir / "bin/tool", os.X_OK), "tool is executable")
         check(version("fixture") == "1.0.0" and version("fixture-dep") == "1.0.0", "installed.json has fixture 1.0.0 and fixture-dep")
+        if not WIN:
+            check(subprocess.run(["codesign", "-v", "--strict", str(vst3 / "Fixture.vst3")], capture_output=True).returncode == 0,
+                  "installed .vst3 has a valid signature")
 
         # 2. update to v2: dropped file disappears
         write_manifest(manifest, "2.0.0", asset(tmp / "fixture-2.0.0.zip"), dep)

@@ -34,6 +34,8 @@ Each plugin zip has top-level folders that decide where its files go.
 | `UserLibrary` | `<User Library>` | `<User Library>` |
 | `App` | `%LOCALAPPDATA%\Junk Drawer\<id>` | `~/Library/Application Support/Junk Drawer/<id>` |
 
+On Mac, Junk Drawer re-signs each `.vst3` ad hoc right after installing it: the plugin builds sign before JUCE writes `moduleinfo.json`, and Live refuses a bundle whose signature doesn't match its files ("a sealed resource is missing or invalid").
+
 The default Ableton User Library is `Documents\Ableton\User Library` on Windows and `~/Music/Ableton/User Library` on Mac. You can change it in the app.
 
 Junk Drawer keeps its own settings and a record of installed files in `%APPDATA%\Junk Drawer` (Windows) or `~/Library/Application Support/Junk Drawer` (Mac).
