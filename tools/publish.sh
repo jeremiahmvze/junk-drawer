@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Usage: tools/publish.sh [--dry-run] <id> <version>
-# Pulls build artifacts <id>-<version>-* from jeremiahmvze/<id>, leak-scans, releases on junk-drawer, updates manifest.json.
+# Usage: [JD_FROM_DIR=<folder>] tools/publish.sh [--dry-run] <id> <version>
+# Pulls build artifacts <id>-<version>-* from jeremiahmvze/<id> (or JD_FROM_DIR), leak-scans, releases on junk-drawer, updates manifest.json.
 set -euo pipefail
 
 DRY=0
@@ -30,20 +30,26 @@ LEAKS="${JD_LEAK_FILE:-$HOME/.config/junk-drawer/leak-pattern}"
 PATTERN=$(head -n1 "$LEAKS")
 gh release view "$TAG" -R "$HUB" >/dev/null 2>&1 && die "release $TAG already exists on $HUB"
 
-# newest successful build.yml run that has artifacts for this id/version
-RUN=""
-for r in $(gh run list -R "$SRC" -w build.yml -s success -L 20 --json databaseId -q '.[].databaseId'); do
-  n=$(gh api "repos/$SRC/actions/artifacts?per_page=100" --paginate -q \
-      ".artifacts[] | select(.workflow_run.id==$r and .expired==false and (.name|startswith(\"$ID-$VER-\"))) | .name" | wc -l)
-  [ "$n" -gt 0 ] && { RUN=$r; break; }
-done
-[ -n "$RUN" ] || die "no successful build.yml run in $SRC has artifacts $ID-$VER-*"
-
-DL="$TMP/dl"; mkdir "$DL"
-gh run download "$RUN" -R "$SRC" -p "$ID-$VER-*" -D "$DL"
-# each artifact lands in its own dir named after it; flatten
 mkdir "$TMP/out"
-find "$DL" -type f -exec mv {} "$TMP/out/" \;
+if [ -n "${JD_FROM_DIR:-}" ]; then
+  # local builds (e.g. when CI can't upload artifacts): take <id>-<version>-* from this folder
+  RUN="local:$JD_FROM_DIR"
+  cp "$JD_FROM_DIR"/"$ID-$VER"-* "$TMP/out/" || die "no $ID-$VER-* in $JD_FROM_DIR"
+else
+  # newest successful build.yml run that has artifacts for this id/version
+  RUN=""
+  for r in $(gh run list -R "$SRC" -w build.yml -s success -L 20 --json databaseId -q '.[].databaseId'); do
+    n=$(gh api "repos/$SRC/actions/artifacts?per_page=100" --paginate -q \
+        ".artifacts[] | select(.workflow_run.id==$r and .expired==false and (.name|startswith(\"$ID-$VER-\"))) | .name" | wc -l)
+    [ "$n" -gt 0 ] && { RUN=$r; break; }
+  done
+  [ -n "$RUN" ] || die "no successful build.yml run in $SRC has artifacts $ID-$VER-*"
+
+  DL="$TMP/dl"; mkdir "$DL"
+  gh run download "$RUN" -R "$SRC" -p "$ID-$VER-*" -D "$DL"
+  # each artifact lands in its own dir named after it; flatten
+  find "$DL" -type f -exec mv {} "$TMP/out/" \;
+fi
 OUT="$TMP/out"
 ls "$OUT"
 ls "$OUT"/"$ID-$VER"-mac.* >/dev/null 2>&1 || die "missing $ID-$VER-mac.* in run $RUN"
