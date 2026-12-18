@@ -20,19 +20,19 @@
     {
       "id": "mvze-plugin-helper",
       "name": "MVZE Plugin Helper",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "requires": [],
       "blurb": "The Ableton Live control surface the plugins talk to. In Live, pick MVZE Plugin Helper under Control Surface.",
       "assets": {
         "win": {
-          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/mvze-plugin-helper-v1.1.0/mvze-plugin-helper-1.1.0-win.zip",
-          "sha256": "53d4dccb4c12662eb0f717e2aefac1146b29116e3c141477e95723571cf0300a",
-          "size": 6264
+          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/mvze-plugin-helper-v1.2.0/mvze-plugin-helper-1.2.0-win.zip",
+          "sha256": "d414046f77f7cbb467123eb97a2bcf9cb4746dc260724c17226c0f67e918e105",
+          "size": 9670
         },
         "mac": {
-          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/mvze-plugin-helper-v1.1.0/mvze-plugin-helper-1.1.0-mac.zip",
-          "sha256": "bfdb43a6d952f9bca534107c42cf75b7b06b0a7fe7f814941775c3e1c61684c7",
-          "size": 6233
+          "url": "https://github.com/jeremiahmvze/junk-drawer/releases/download/mvze-plugin-helper-v1.2.0/mvze-plugin-helper-1.2.0-mac.zip",
+          "sha256": "d414046f77f7cbb467123eb97a2bcf9cb4746dc260724c17226c0f67e918e105",
+          "size": 9670
         }
       }
     },
