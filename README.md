@@ -2,7 +2,7 @@
 
 Junk Drawer is a small app that installs, updates and removes a family of Ableton Live plugins on Windows and Mac. Pick what you want, it downloads, checks and installs it, and later it can update or remove it cleanly.
 
-**Install all** (top right, shown when two or more things need installing or updating) does everything in one go, dependencies first. Headless: `"Junk Drawer" --install all`.
+**Install all** (top right, shown when two or more things need installing or updating) does everything in one go, dependencies first. **Settings** (top right; on Mac also the **Plugins** menu and Junk Drawer > Settings...) has Check for Updates, Install All, Remove All Plugins, and the Settings window: **Authorization** (enter, replace or remove your key), **Library** (Ableton User Library location) and **Appearance**. Headless: `"Junk Drawer" --install all` and `--remove all`.
 
 ## Download
 

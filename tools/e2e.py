@@ -130,6 +130,12 @@ def main():
         check(run("--install", "all") == 0, "install all exits 0")
         check(version("fixture") == "2.0.0" and version("fixture-dep") == "1.0.0", "install all installed fixture 2.0.0, kept fixture-dep")
         check(run("--install", "all") == 0, "install all with nothing pending exits 0")
+
+        # 6. remove all: everything goes, the roots stay
+        check(run("--remove", "all") == 0, "remove all exits 0")
+        check(not any(f.exists() for f in v1_files + [dep_file]), "remove all deleted every file")
+        check(json.loads(installed_json.read_text()) == {}, "installed.json is empty after remove all")
+        check(vst3.is_dir() and (userlib / "Remote Scripts").is_dir(), "roots still exist after remove all")
     finally:
         if not os.environ.get("JD_KEEP"):
             shutil.rmtree(tmp, ignore_errors=True)
