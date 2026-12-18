@@ -113,6 +113,15 @@ static Result installAll (const jd::Manifest& m, const jd::Settings& s,
     return Result::ok();
 }
 
+// Removes everything Junk Drawer installed. The key stays.
+static Result removeAll()
+{
+    for (auto& [id, entry] : jd::loadInstalled())
+        if (auto r = jd::removeProduct (id); r.failed())
+            return r;
+    return Result::ok();
+}
+
 //==============================================================================
 //==============================================================================
 struct ProductRow final : Component
@@ -344,21 +353,13 @@ private:
     OwnedArray<Row> rows;
 };
 
-static void showAppearances (Component* parent, const Array<jd::Product>& products)
-{
-    DialogWindow::LaunchOptions o;
-    o.content.setOwned (new AppearancePanel (products));
-    o.dialogTitle = "Appearance";
-    o.dialogBackgroundColour = pal().ground;
-    o.componentToCentreAround = parent;
-    o.useNativeTitleBar = true;
-    o.resizable = false;
-    o.launchAsync();
-}
-
 //==============================================================================
-struct MainComponent final : Component, private Timer
+struct MainComponent final : Component, public MenuBarModel
 {
+    friend struct AuthPanel;
+    friend struct LibraryPanel;
+    enum Tab { authTab, libraryTab, looksTab };
+
     explicit MainComponent (String manifestSource) : source (std::move (manifestSource))
     {
         settings.load();
@@ -376,37 +377,89 @@ struct MainComponent final : Component, private Timer
         setHot (installAllButton, true);
         setHot (keyButton, true);
 
-        for (auto* b : { &changeLibrary, &refresh, &help, &looks })
-            addAndMakeVisible (*b);
-        changeLibrary.onClick = [this] { chooseLibrary(); };
-        refresh.onClick = [this] { fetch(); };
-        help.onClick = [] { showLiveSetup(); };
-        looks.onClick = [this] { showAppearances (this, manifest.products); };
-        looks.setTooltip ("Pick the look of every tool, or of each one");
-        refresh.setTooltip ("Check for updates");
+        addAndMakeVisible (settingsButton);
+        settingsButton.onClick = [this]
+        {
+            auto m = pluginsMenu();
+            m.addSeparator();
+            m.addItem (idHelp, "Finish Setup in Live");
+            m.showMenuAsync (PopupMenu::Options().withTargetComponent (settingsButton),
+                             [this] (int id) { if (id > 0) menuItemSelected (id, 0); });
+        };
+       #if JUCE_MAC
+        PopupMenu apple;
+        apple.addItem (idSettings, "Settings...");
+        MenuBarModel::setMacMainMenu (this, &apple);
+       #endif
 
-        addChildComponent (keyField);
         addChildComponent (keyButton);
-        keyField.setIndents (10, 7);
-        lookAndFeelChanged();
-        keyField.onReturnKey = [this] { tryKey(); };
-        keyButton.onClick = [this] { tryKey(); };
-        keyMessage = "Your key unlocks Locksmith, VocalSeek and Send to UVR.";
+        keyButton.onClick = [this] { showSettings (authTab); };
         updateKey();
 
         setSize (720, 640);
         fetch();
     }
 
-    ~MainComponent() override { pool.removeAllJobs (false, 60000); }
+    ~MainComponent() override
+    {
+       #if JUCE_MAC
+        MenuBarModel::setMacMainMenu (nullptr);
+       #endif
+        pool.removeAllJobs (false, 60000);
+    }
+
+    // ---- menus: the Mac menu bar and the Settings button show the same items
+    enum MenuId { idCheck = 1, idInstallAll, idRemoveAll, idAuth, idLibrary, idLooks, idHelp, idSettings };
+
+    PopupMenu pluginsMenu()
+    {
+        PopupMenu m;
+        m.addItem (idCheck, "Check for Updates", ! busy);
+        m.addItem (idInstallAll, "Install All", ! busy && ! pendingInstalls (manifest).isEmpty());
+        m.addItem (idRemoveAll, "Remove All Plugins...", ! busy && ! jd::loadInstalled().empty());
+        m.addSeparator();
+        m.addItem (idAuth, "Authorization...");
+        m.addItem (idLibrary, "Ableton User Library...");
+        m.addItem (idLooks, "Appearance...");
+        return m;
+    }
+
+    StringArray getMenuBarNames() override { return { "Plugins", "Help" }; }
+
+    PopupMenu getMenuForIndex (int index, const String&) override
+    {
+        if (index == 0)
+            return pluginsMenu();
+        PopupMenu m;
+        m.addItem (idHelp, "Finish Setup in Live");
+        return m;
+    }
+
+    void menuItemSelected (int id, int) override
+    {
+        switch (id)
+        {
+            case idCheck:      if (! busy) fetch(); break;
+            case idInstallAll: if (! busy) runInstallAll(); break;
+            case idRemoveAll:  if (! busy) confirmRemoveAll(); break;
+            case idAuth:
+            case idSettings:   showSettings (authTab); break;
+            case idLibrary:    showSettings (libraryTab); break;
+            case idLooks:      showSettings (looksTab); break;
+            case idHelp:       showLiveSetup(); break;
+            default: break;
+        }
+    }
+
+    void showSettings (int tab);   // defined after the panels
+
+    // A key was entered or removed in Settings.
+    void keyChanged() { keyIsError = false; updateKey(); }
 
     // The look changed (or the window was made): the field's colours and font come from the look, the backdrop is redrawn.
     void lookAndFeelChanged() override
     {
         backdrop = {};
-        keyField.setFont (numFont (14.0f));
-        keyField.setTextToShowWhenEmpty ("XXXXX-XXXXX-XXXXX-XXXXX-XXXXX", pal().cardDim);
-        keyField.applyColourToAllText (keyField.findColour (TextEditor::textColourId));
         repaint();
     }
 
@@ -420,7 +473,7 @@ struct MainComponent final : Component, private Timer
         g.drawFittedText (keyMessage, keyMessageArea, Justification::centredLeft, 2);
 
         auto footer = getLocalBounds().removeFromBottom (footerHeight).reduced (24, 0);
-        auto lib = footer.removeFromTop (44).withTrimmedRight (libButtonsW + 10);
+        auto lib = footer.removeFromTop (44);
         g.setColour (p.groundDim);
         g.setFont (labelFont (11.5f));
         g.drawText ("ABLETON USER LIBRARY", lib.removeFromTop (26).withTrimmedTop (10), Justification::bottomLeft);
@@ -441,11 +494,9 @@ struct MainComponent final : Component, private Timer
     {
         auto r = getLocalBounds().reduced (24, 0);
         auto right = r.getRight();
-        if (selfUpdate.isVisible())
-        {
-            selfUpdate.setBounds (right - 210, 26, 210, 34);
-            right -= 220;
-        }
+        settingsButton.setBounds (right - 100, 26, 100, 34);
+        right -= 110;
+        selfUpdate.setBounds (right - 170, 26, 170, 34);   // takes Install all's place while shown
         installAllButton.setBounds (right - 120, 26, 120, 34);
         r.removeFromTop (headerHeight);
 
@@ -453,27 +504,18 @@ struct MainComponent final : Component, private Timer
         keyMessageArea = keyRow;
         if (! unlocked)
         {
-            keyField.setBounds (keyRow.removeFromLeft (290));
-            keyButton.setBounds (keyRow.removeFromLeft (120).translated (10, -1).withHeight (keyRow.getHeight() + 3));
-            keyMessageArea = keyRow.withTrimmedLeft (20);
+            keyButton.setBounds (keyRow.removeFromLeft (140));
+            keyMessageArea = keyRow.withTrimmedLeft (16);
         }
 
-        auto footer = r.removeFromBottom (footerHeight);
-        auto libButtons = footer.removeFromTop (44).removeFromRight (libButtonsW).withTrimmedTop (10);
-        refresh.setBounds (libButtons.removeFromRight (70));
-        libButtons.removeFromRight (8);
-        looks.setBounds (libButtons.removeFromLeft (112));
-        libButtons.removeFromLeft (8);
-        help.setBounds (libButtons.removeFromLeft (62));
-        libButtons.removeFromLeft (8);
-        changeLibrary.setBounds (libButtons);
+        r.removeFromBottom (footerHeight);
 
         viewport.setBounds (r.withTrimmedBottom (12));
         layoutRows();
     }
 
 private:
-    static constexpr int headerHeight = 96, footerHeight = 82, rowHeight = 94, gap = 10, keyHeight = 50, libButtonsW = 370;
+    static constexpr int headerHeight = 96, footerHeight = 82, rowHeight = 94, gap = 10, keyHeight = 50;
 
     // The ground, the name and the footer rule only change with the size or the look: drawn once into an image at
     // the display's pixel scale (rows repaint on hover, and the ground under them with them).
@@ -522,91 +564,26 @@ private:
     bool unlocked = false, keyIsError = false;
     String keyMessage;
     Rectangle<int> keyMessageArea;
-    TextEditor keyField;
-    TextButton keyButton { "Enter key" };
+    TextButton keyButton { "Enter key..." };
+    Component::SafePointer<DialogWindow> settingsWindow;
 
     Component list;
     Viewport viewport;
     OwnedArray<ProductRow> rows;
-    TextButton selfUpdate, installAllButton { "Install all" }, changeLibrary { "Change..." }, help { "Help" }, looks { "Appearance" }, refresh { "Check" };
+    TextButton selfUpdate, installAllButton { "Install all" }, settingsButton { "Settings" };
     std::unique_ptr<FileChooser> chooser;
     TooltipWindow tooltips { this };
     ThreadPool pool { ThreadPoolOptions{}.withNumberOfThreads (1) };   // one job at a time; last member so it's torn down first
 
-    static String minutes (int64 ms)
-    {
-        const auto secs = (ms + 999) / 1000;
-        return String (secs / 60) + ":" + String (secs % 60).paddedLeft ('0', 2);
-    }
-
-    // Shows the key field, the lockout wait or "unlocked" from the license file and settings.keyLock.
+    // The key line: state only. Entering or removing a key is in Settings > Authorization.
     void updateKey()
     {
         unlocked = jdlicense::isUnlocked();
-        const auto wait = settings.keyLock.waitMs (Time::currentTimeMillis());
-        keyField.setVisible (! unlocked);
         keyButton.setVisible (! unlocked);
-        keyField.setEnabled (wait == 0);
-        keyButton.setEnabled (wait == 0);
-
-        if (unlocked)
-            keyMessage = "Key entered: Locksmith, VocalSeek and Send to UVR are unlocked.";
-        else if (wait > 0)
-            keyMessage = "Too many wrong keys. Try again in " + minutes (wait) + ".";
-        keyIsError = ! unlocked && wait > 0;
-
-        if (wait > 0) startTimer (1000);
-        else          stopTimer();
+        if (! keyIsError)
+            keyMessage = unlocked ? "Key entered: Locksmith, VocalSeek and Send to UVR are unlocked."
+                                  : "Enter your key to unlock Locksmith, VocalSeek and Send to UVR.";
         resized();
-        repaint();
-    }
-
-    void timerCallback() override
-    {
-        if (settings.keyLock.waitMs (Time::currentTimeMillis()) == 0)
-            keyMessage = "Enter your key again.";
-        updateKey();
-    }
-
-    void tryKey()
-    {
-        const auto now = Time::currentTimeMillis();
-        if (settings.keyLock.waitMs (now) > 0)
-            return updateKey();
-
-        const auto key = keyField.getText().trim().toUpperCase();
-        if (key.isEmpty())
-            return;
-
-        const auto serial = jdlicense::parse (key);
-        if (serial >= 0 && manifest.revoked.contains (serial))
-        {
-            keyMessage = "This key was revoked.";
-            keyField.clear();
-            updateKey();
-            keyIsError = true;
-            return repaint();
-        }
-
-        const bool ok = serial >= 0;
-        settings.keyLock.record (ok, now);
-        settings.save();
-
-        if (ok)
-        {
-            const auto f = jdlicense::licenseFile();
-            if (! f.getParentDirectory().createDirectory() || ! f.replaceWithText (key + "\n"))
-                keyMessage = "Couldn't save the key to " + f.getFullPathName() + ".";
-        }
-        else if (settings.keyLock.waitMs (now) == 0)
-        {
-            const auto left = jd::KeyLock::maxTries - settings.keyLock.fails;
-            keyMessage = "That key didn't work. " + String (left) + (left == 1 ? " try left." : " tries left.");
-        }
-
-        keyField.clear();
-        updateKey();
-        keyIsError = ! unlocked;
         repaint();
     }
 
@@ -658,17 +635,18 @@ private:
         const auto& self = manifest.installer;
         selfUpdate.setVisible (self.asset.url.isNotEmpty()
                                && jd::compareVersions (self.version, JUCEApplication::getInstance()->getApplicationVersion()) > 0);
-        selfUpdate.setButtonText ("Update Junk Drawer to " + self.version);
+        selfUpdate.setButtonText ("Update app to " + self.version);
         selfUpdate.setEnabled (! busy);
-        installAllButton.setVisible (pendingInstalls (manifest).size() > 1);
+        installAllButton.setVisible (! selfUpdate.isVisible() && pendingInstalls (manifest).size() > 1);
         installAllButton.setEnabled (! busy);
-        changeLibrary.setEnabled (! busy);
-        refresh.setEnabled (! busy);
+        settingsButton.setEnabled (! busy);
+        menuItemsChanged();
         resized();
 
         if (! busy && ! statusIsError)
-            setStatus (updates == 0 ? String ("Everything is up to date.")
-                                    : String (updates) + (updates == 1 ? " update available." : " updates available."));
+            setStatus (updates > 0      ? String (updates) + (updates == 1 ? " update available." : " updates available.")
+                       : installed.empty() ? String ("Nothing installed yet.")
+                                           : String ("Everything installed is up to date."));
     }
 
     // Runs job on the worker thread; progress drives `row`'s bar. done() runs on the message thread.
@@ -726,9 +704,9 @@ private:
                      manifest = *loaded;
                      if (jd::dropRevokedKey (manifest))
                      {
+                         keyIsError = true;
                          keyMessage = "This key was revoked.";
                          updateKey();
-                         keyIsError = true;
                      }
                      sync();
                  }
@@ -779,6 +757,22 @@ private:
              });
     }
 
+    void confirmRemoveAll()
+    {
+        const auto n = (int) jd::loadInstalled().size();
+        AlertWindow::showOkCancelBox (MessageBoxIconType::WarningIcon, "Remove all plugins?",
+            "This deletes everything Junk Drawer installed (" + String (n) + (n == 1 ? " product" : " products")
+                + "). Your key stays.", "Remove All", "Cancel", this,
+            ModalCallbackFunction::create ([this] (int ok)
+            {
+                if (ok == 0)
+                    return;
+                statusIsError = false;
+                run ("Removing everything", nullptr, [] (const jd::Progress&) { return removeAll(); },
+                     [this] (Result r) { if (r.wasOk()) setStatus ("Removed all plugins."); });
+            }));
+    }
+
     void removeRow (ProductRow* row)
     {
         const auto id = row->product.id, name = row->product.name;
@@ -802,20 +796,288 @@ private:
              [] (Result r) { if (r.wasOk()) JUCEApplication::getInstance()->systemRequestedQuit(); });
     }
 
-    void chooseLibrary()
+    void chooseLibrary (std::function<void()> then = {})
     {
         chooser = std::make_unique<FileChooser> ("Choose your Ableton User Library", settings.userLibrary);
         chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectDirectories,
-            [this] (const FileChooser& fc)
+            [this, then] (const FileChooser& fc)
             {
                 if (fc.getResult() == File())
                     return;
                 settings.userLibrary = fc.getResult();
                 settings.save();
                 setStatus ("New installs go to " + settings.userLibrary.getFullPathName() + ".");
+                if (then)
+                    then();
             });
     }
 };
+
+//==============================================================================
+// Settings window panels. They hold a SafePointer: the window can outlive a closing main window.
+static Rectangle<int> paintPanel (Graphics& g, const Component& c, const String& title, const String& blurb)
+{
+    const auto p = pal();
+    if (cereal) cb::paintBox (g, c.getLocalBounds().toFloat(), cb::flavour::junkDrawer, 0.0f, false);
+    else        tg::paintWindow (g, c.getLocalBounds().toFloat());
+    auto r = c.getLocalBounds().reduced (24, 20);
+    g.setColour (p.groundText);
+    g.setFont (titleFont (16.0f));
+    g.drawText (title, r.removeFromTop (30), Justification::centredLeft);
+    g.setColour (p.groundDim);
+    g.setFont (bodyFont (13.0f));
+    g.drawFittedText (blurb, r.removeFromTop (40), Justification::topLeft, 2);
+    return r;
+}
+
+static void paintLabel (Graphics& g, Rectangle<int> r, const String& text)
+{
+    g.setColour (pal().groundDim);
+    g.setFont (labelFont (11.5f));
+    g.drawText (text, r, Justification::bottomLeft);
+}
+
+struct AuthPanel final : Component, private Timer
+{
+    explicit AuthPanel (MainComponent& m) : main (&m)
+    {
+        addAndMakeVisible (field);
+        addAndMakeVisible (activate);
+        addChildComponent (remove);
+        field.setIndents (10, 7);
+        field.onReturnKey = [this] { tryKey(); };
+        activate.onClick = [this] { tryKey(); };
+        remove.onClick = [this] { confirmRemove(); };
+        setHot (activate, true);
+        lookAndFeelChanged();
+        refresh();
+    }
+
+    // Type straight away: focus the key field whenever this tab comes up.
+    void visibilityChanged() override
+    {
+        MessageManager::callAsync ([safe = Component::SafePointer<AuthPanel> (this)]
+        {
+            if (safe != nullptr && safe->isShowing() && safe->field.isEnabled())
+                safe->field.grabKeyboardFocus();
+        });
+    }
+    void parentHierarchyChanged() override { visibilityChanged(); }
+
+    void lookAndFeelChanged() override
+    {
+        field.setFont (numFont (14.0f));
+        field.setTextToShowWhenEmpty ("XXXXX-XXXXX-XXXXX-XXXXX-XXXXX", pal().cardDim);
+        field.applyColourToAllText (field.findColour (TextEditor::textColourId));
+    }
+
+    void paint (Graphics& g) override
+    {
+        auto r = paintPanel (g, *this, "Authorization", "Your key unlocks Locksmith, VocalSeek and Send to UVR on this computer.");
+        paintLabel (g, r.removeFromTop (20), "CURRENT KEY");
+        g.setColour (pal().groundText);
+        g.setFont (hasKey ? numFont (15.0f) : bodyFont (14.0f));
+        g.drawText (current, r.removeFromTop (30), Justification::centredLeft);
+        r.removeFromTop (14);
+        paintLabel (g, r.removeFromTop (20), hasKey ? "REPLACE WITH A NEW KEY" : "ENTER YOUR KEY");
+        r.removeFromTop (52);
+        g.setColour (isError ? pal().bad : pal().groundDim);
+        g.setFont (bodyFont (13.0f));
+        g.drawFittedText (message, r.removeFromTop (40), Justification::topLeft, 2);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (24, 20);
+        r.removeFromTop (30 + 40 + 20 + 30 + 14 + 20 + 6);
+        auto row = r.removeFromTop (40);
+        field.setBounds (row.removeFromLeft (310));
+        activate.setBounds (row.withTrimmedLeft (10).removeFromLeft (140));
+        remove.setBounds (getLocalBounds().reduced (24, 20).removeFromBottom (34).removeFromLeft (140));
+    }
+
+private:
+    Component::SafePointer<MainComponent> main;
+    TextEditor field;
+    TextButton activate, remove { "Remove key..." };
+    bool hasKey = false, isError = false;
+    String current, message;
+
+    static String minutes (int64 ms)
+    {
+        const auto secs = (ms + 999) / 1000;
+        return String (secs / 60) + ":" + String (secs % 60).paddedLeft ('0', 2);
+    }
+
+    void refresh()
+    {
+        const auto key = jdlicense::licenseFile().loadFileAsString().trim();
+        hasKey = jdlicense::isValidKey (key);
+        current = hasKey ? key.substring (0, 6) + "*****-*****-*****-" + key.getLastCharacters (5) : String ("No key entered.");
+        activate.setButtonText (hasKey ? "Replace key" : "Activate");
+        remove.setVisible (hasKey);
+
+        const auto wait = main != nullptr ? main->settings.keyLock.waitMs (Time::currentTimeMillis()) : (int64) 0;
+        field.setEnabled (wait == 0);
+        activate.setEnabled (wait == 0);
+        if (wait > 0)
+        {
+            message = "Too many wrong keys. Try again in " + minutes (wait) + ".";
+            isError = true;
+            startTimer (1000);
+        }
+        else
+            stopTimer();
+        repaint();
+    }
+
+    void timerCallback() override
+    {
+        if (main != nullptr && main->settings.keyLock.waitMs (Time::currentTimeMillis()) == 0)
+        {
+            message = "Enter your key again.";
+            isError = false;
+        }
+        refresh();
+    }
+
+    void tryKey()
+    {
+        if (main == nullptr)
+            return;
+        auto& settings = main->settings;
+        const auto now = Time::currentTimeMillis();
+        if (settings.keyLock.waitMs (now) > 0)
+            return refresh();
+
+        const auto key = field.getText().trim().toUpperCase();
+        if (key.isEmpty())
+            return;
+        field.clear();
+
+        const auto serial = jdlicense::parse (key);
+        if (serial >= 0 && main->manifest.revoked.contains (serial))
+        {
+            message = "This key was revoked.";
+            isError = true;
+            return refresh();
+        }
+
+        const bool ok = serial >= 0;
+        settings.keyLock.record (ok, now);
+        settings.save();
+        isError = ! ok;
+
+        if (ok)
+        {
+            const auto f = jdlicense::licenseFile();
+            if (f.getParentDirectory().createDirectory() && f.replaceWithText (key + "\n"))
+                message = "Key activated. Locksmith, VocalSeek and Send to UVR are unlocked.";
+            else
+            {
+                message = "Couldn't save the key to " + f.getFullPathName() + ".";
+                isError = true;
+            }
+            main->keyChanged();
+        }
+        else if (settings.keyLock.waitMs (now) == 0)
+        {
+            const auto left = jd::KeyLock::maxTries - settings.keyLock.fails;
+            message = "That key didn't work. " + String (left) + (left == 1 ? " try left." : " tries left.");
+        }
+        refresh();
+    }
+
+    void confirmRemove()
+    {
+        AlertWindow::showOkCancelBox (MessageBoxIconType::WarningIcon, "Remove your key?",
+            "Locksmith, VocalSeek and Send to UVR lock on this computer until a key is entered again.",
+            "Remove Key", "Cancel", this,
+            ModalCallbackFunction::create ([safe = Component::SafePointer<AuthPanel> (this)] (int ok)
+            {
+                if (ok == 0 || safe == nullptr)
+                    return;
+                jdlicense::licenseFile().deleteFile();
+                safe->message = "Key removed.";
+                safe->isError = false;
+                if (safe->main != nullptr)
+                    safe->main->keyChanged();
+                safe->refresh();
+            }));
+    }
+};
+
+struct LibraryPanel final : Component
+{
+    explicit LibraryPanel (MainComponent& m) : main (&m)
+    {
+        addAndMakeVisible (change);
+        addAndMakeVisible (help);
+        change.onClick = [this]
+        {
+            if (main != nullptr)
+                main->chooseLibrary ([safe = Component::SafePointer<LibraryPanel> (this)] { if (safe != nullptr) safe->repaint(); });
+        };
+        help.onClick = [] { showLiveSetup(); };
+    }
+
+    void paint (Graphics& g) override
+    {
+        auto r = paintPanel (g, *this, "Ableton User Library",
+                             "Remote Scripts and Max for Live devices install here. Plugins (.vst3) always go to the system VST3 folder.");
+        paintLabel (g, r.removeFromTop (20), "LOCATION");
+        g.setColour (pal().groundText);
+        g.setFont (bodyFont (14.0f));
+        if (main != nullptr)
+            g.drawFittedText (main->settings.userLibrary.getFullPathName(), r.removeFromTop (40), Justification::centredLeft, 2);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (24, 20);
+        r.removeFromTop (30 + 40 + 20 + 40 + 10);
+        auto row = r.removeFromTop (34);
+        change.setBounds (row.removeFromLeft (120));
+        row.removeFromLeft (10);
+        help.setBounds (row.removeFromLeft (190));
+    }
+
+private:
+    Component::SafePointer<MainComponent> main;
+    TextButton change { "Change..." }, help { "Finish setup in Live" };
+};
+
+void MainComponent::showSettings (int tab)
+{
+    if (settingsWindow != nullptr)
+    {
+        if (auto* tabs = dynamic_cast<TabbedComponent*> (settingsWindow->getContentComponent()))
+            tabs->setCurrentTabIndex (tab);
+        settingsWindow->toFront (true);
+        return;
+    }
+
+    auto* tabs = new TabbedComponent (TabbedButtonBar::TabsAtTop);
+    const auto p = pal();
+    tabs->setTabBarDepth (34);
+    tabs->setOutline (0);
+    tabs->getTabbedButtonBar().setColour (TabbedButtonBar::tabTextColourId, p.groundDim);
+    tabs->getTabbedButtonBar().setColour (TabbedButtonBar::frontTextColourId, p.groundText);
+    tabs->addTab ("Authorization", p.ground, new AuthPanel (*this), true);
+    tabs->addTab ("Library", p.ground, new LibraryPanel (*this), true);
+    tabs->addTab ("Appearance", p.ground, new AppearancePanel (manifest.products), true);
+    tabs->setCurrentTabIndex (tab);
+    tabs->setSize (560, 380);
+
+    DialogWindow::LaunchOptions o;
+    o.content.setOwned (tabs);
+    o.dialogTitle = "Settings";
+    o.dialogBackgroundColour = p.ground;
+    o.componentToCentreAround = this;
+    o.useNativeTitleBar = true;
+    o.resizable = false;
+    settingsWindow = o.launchAsync();
+}
 
 //==============================================================================
 struct JunkDrawerApp final : JUCEApplication
@@ -837,7 +1099,7 @@ struct JunkDrawerApp final : JUCEApplication
         if (source.isEmpty())
             source = jd::defaultManifestUrl;
 
-        // Headless: --install <id|all> / --remove <id>. Exit code 0 = ok.
+        // Headless: --install <id|all> / --remove <id|all>. Exit code 0 = ok.
         if (args.contains ("--install") || args.contains ("--remove"))
         {
             setApplicationReturnValue (runCli (source, option ("--install"), option ("--remove")) ? 0 : 1);
@@ -882,7 +1144,7 @@ struct JunkDrawerApp final : JUCEApplication
         };
 
         if (removeId.isNotEmpty())
-            return report (jd::removeProduct (removeId), "remove " + removeId);
+            return report (removeId == "all" ? removeAll() : jd::removeProduct (removeId), "remove " + removeId);
 
         jd::Manifest m;
         if (! report (jd::loadManifest (source, m), "manifest"))
